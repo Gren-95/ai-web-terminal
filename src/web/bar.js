@@ -9,6 +9,8 @@
     { label: 'Esc', name: 'Escape', sequence: '\x1b' },
     { label: 'Tab', name: 'Tab', sequence: '\t' },
     { label: '⇧Tab', name: 'Shift Tab', sequence: '\x1b[Z' },
+    { label: 'Ctrl', name: 'Control, for the next key', modifier: 'ctrl' },
+    { label: 'Alt', name: 'Alt, for the next key', modifier: 'alt' },
     { label: '^C', name: 'Control C', sequence: '\x03' },
     { label: '↑', name: 'Up', sequence: '\x1b[A' },
     { label: '↓', name: 'Down', sequence: '\x1b[B' },
@@ -59,13 +61,57 @@
     return button;
   }
 
+  // Sticky modifiers: tap Ctrl or Alt, then type one character on any keyboard. The
+  // change is made to the message ttyd sends, because phone keyboards deliver text
+  // without usable key events.
+  var TTYD_INPUT = 0x30;
+  var ESCAPE = 0x1b;
+  var armed = { ctrl: null, alt: null };
+
+  function disarm(modifier) {
+    armed[modifier].setAttribute('aria-pressed', 'false');
+  }
+
+  function isArmed(modifier) {
+    return armed[modifier] && armed[modifier].getAttribute('aria-pressed') === 'true';
+  }
+
+  function controlCode(code) {
+    if (code >= 0x40 && code <= 0x7e) {
+      return code & 0x1f;
+    }
+    if (code === 0x20) {
+      return 0;
+    }
+    return code === 0x3f ? 0x7f : code;
+  }
+
+  function applyModifiers(message) {
+    var isOneCharacter = message instanceof Uint8Array && message.length === 2 && message[0] === TTYD_INPUT;
+    if (!isOneCharacter || !(isArmed('ctrl') || isArmed('alt'))) {
+      return message;
+    }
+    var code = isArmed('ctrl') ? controlCode(message[1]) : message[1];
+    var bytes = isArmed('alt') ? [TTYD_INPUT, ESCAPE, code] : [TTYD_INPUT, code];
+    disarm('ctrl');
+    disarm('alt');
+    return Uint8Array.from(bytes);
+  }
+  window.claudeWebSocket.setOutgoingFilter(applyModifiers);
+
   function addKey(key) {
     var button = makeButton(key.label, key.name, function () {
-      if (window.term) {
+      if (key.modifier) {
+        button.setAttribute('aria-pressed', String(!isArmed(key.modifier)));
+      } else if (window.term) {
         window.term.input(key.sequence, true);
       }
     });
     button.className = 'cw-key';
+    if (key.modifier) {
+      button.setAttribute('aria-pressed', 'false');
+      armed[key.modifier] = button;
+    }
     bar.insertBefore(button, spacer);
   }
 

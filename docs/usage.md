@@ -19,6 +19,7 @@ creates it on first use. Names may contain letters, digits and underscores.
 ## Phones
 
 - The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.
+- Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button holds the settings: text size, key buttons on or off, keep the screen
   on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
