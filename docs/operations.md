@@ -56,20 +56,31 @@ docker build -t claude-web:latest .
 
 The unit tests need only the Python standard library.
 
-Browser tests drive the real page in headless Chromium, against the image behind a small
+Browser tests drive the real page in headless Chrome, against the image behind a small
 Caddy proxy:
 
 ```sh
 cd tests/browser
-npm ci && npx playwright-core install chromium
+npm ci
 ./harness.sh up      # builds the image, starts the rig on 127.0.0.1:18080
-npm test
+BROWSER_CHANNEL=chrome npm test
 ./harness.sh down
 ```
 
-On a machine that cannot run a browser, `WITH_BROWSER=1 BASE_URL=http://cwt-proxy:8080
-./harness.sh up` adds a headless Chrome container; run the tests with
-`CDP_URL=http://127.0.0.1:9333` and the same `BASE_URL`.
+`npm test` runs the test files side by side, each with its own browser, and the container
+restart test last, on its own. `BROWSER_CHANNEL=chrome` uses the Chrome installed on the
+machine; without it, install Playwright's own build first with
+`npx playwright-core install chromium`.
 
-CI runs the unit tests, the syntax checks, the image build and the browser tests on every
-push and pull request.
+On a machine that cannot run a browser, `WITH_BROWSER=1 BASE_URL=http://cwt-proxy:8080
+./harness.sh up` adds a headless Chrome container. Run the tests with
+`CDP_URL=http://127.0.0.1:9333`, the same `BASE_URL`, and `npm run test:serial`: all files
+then share that one browser, which only keeps the page in front fully alive, so they must
+run one after another.
+
+The tests wait for conditions (prompt back, text on screen, element visible) instead of
+fixed pauses. `pageReady`, `typeLine` and `waitForScreen` in `helpers.mjs` are the building
+blocks.
+
+CI runs the unit tests, the syntax checks and the browser tests (which build the image)
+on every push and pull request.

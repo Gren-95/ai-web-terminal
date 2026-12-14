@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, pageReady, typeLine } from './helpers.mjs';
+
+let browser;
+before(async () => { browser = await openBrowser(); });
+after(async () => { await browser.close(); });
+
+test('should change the text size from the menu and remember it', async () => {
+  const { page, context } = await openPage(browser);
+  const before = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
+  await openMenu(page);
+  await page.click('#cw-menu button[aria-label="Larger text"]');
+  await page.click('#cw-menu button[aria-label="Larger text"]');
+  const after = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
+  assert.equal(after.size, before.size + 2);
+  assert.ok(after.cols < before.cols);
+  await page.reload();
+  await pageReady(page);
+  await page.waitForFunction((size) => window.term.options.fontSize === size, before.size + 2);
+  await context.close();
+});
+
+test('should list sessions and open a new one from the picker', async () => {
+  const { page, context } = await openPage(browser);
+  await openTab(page, 'Sessions');
+  await page.waitForSelector('#cw-sessions li a');
+  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions li a')].map((a) => a.getAttribute('href')));
+  assert.deepEqual(links, ['/', '/?arg=blog', '/?arg=other']);
+  await page.fill('#cw-sessions input', 'bad name!');
+  await page.click('#cw-sessions button[type=submit]');
+  assert.ok(!page.url().includes('arg='));
+  await page.fill('#cw-sessions input', 'fresh_1');
+  await page.click('#cw-sessions button[type=submit]');
+  await page.waitForURL('**/?arg=fresh_1');
+  await context.close();
+});
+
+test('should show session details and send rename and end requests', async () => {
+  const { page, context } = await openPage(browser);
+  await openTab(page, 'Sessions');
+  await page.waitForSelector('#cw-sessions li a');
+  const details = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions .cw-session-detail')].map((e) => e.textContent));
+  assert.match(details[1], /^0 tabs attached, active \d+ days ago, in \/srv\/blog$/);
+  assert.equal(await page.locator('#cw-sessions button[aria-label="Rename session default"]').count(), 0);
+
+  // Answer the page's own prompt and confirm calls; native dialogs are unreliable when
+  // several pages share one browser.
+  await page.evaluate(() => {
+    window.answers = { prompt: 'notes_2', confirm: false };
+    window.prompt = () => window.answers.prompt;
+    window.confirm = () => window.answers.confirm;
+  });
+  // The list is drawn again after a change; wait for that before touching it again.
+  const listed = () => page.waitForResponse((response) => response.url().endsWith('/_paste/sessions.json'));
+  const [rename] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/_paste/sessions/rename')),
+    listed(),
+    page.click('#cw-sessions button[aria-label="Rename session blog"]')
+  ]);
+  assert.deepEqual(rename.postDataJSON(), { name: 'blog', newName: 'notes_2' });
+  await page.waitForFunction(() => document.querySelectorAll('#cw-sessions li a').length === 3);
+
+  let endRequests = 0;
+  page.on('request', (request) => { endRequests += request.url().endsWith('/_paste/sessions/end') ? 1 : 0; });
+  await page.click('#cw-sessions button[aria-label="End session other"]');
+  assert.equal(endRequests, 0);
+  await page.evaluate(() => { window.answers.confirm = true; });
+  const [end] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/_paste/sessions/end')),
+    page.click('#cw-sessions button[aria-label="End session other"]')
+  ]);
+  assert.deepEqual(end.postDataJSON(), { name: 'other' });
+  await context.close();
+});
+
+test('should show the screen as selectable text and copy it', async () => {
+  const { page, context } = await openPage(browser);
+  await typeLine(page, 'echo copy-me-$((40+2))');
+  await openTab(page, 'Copy');
+  await page.waitForSelector('#cw-copy textarea');
+  const shown = await page.locator('#cw-copy textarea').inputValue();
+  assert.match(shown, /copy-me-42/);
+  assert.ok(!shown.endsWith('\n'));
+  await page.evaluate(() => {
+    window.copied = null;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (value) => { window.copied = value; } }, configurable: true });
+  });
+  await page.locator('#cw-copy button', { hasText: 'Copy all' }).click();
+  await page.waitForFunction(() => window.copied !== null);
+  assert.equal(await page.evaluate(() => window.copied), shown);
+  await closeMenu(page);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+  await context.close();
+});
+
+test('should switch to the light theme and another font, and remember both', async () => {
+  const { page, context } = await openPage(browser);
+  const look = () => page.evaluate(() => ({
+    background: window.term.options.theme.background,
+    font: window.term.options.fontFamily,
+    isLight: document.body.classList.contains('cw-light'),
+    bar: getComputedStyle(document.getElementById('cw-bar')).backgroundColor
+  }));
+  const dark = await look();
+  assert.equal(dark.isLight, false);
+  await openMenu(page);
+  await menuEntry(page, 'Light theme').click();
+  await page.locator('#cw-menu select').selectOption({ label: 'Courier' });
+  const light = await look();
+  assert.equal(light.background, '#ffffff');
+  assert.equal(light.isLight, true);
+  assert.notEqual(light.bar, dark.bar);
+  assert.match(light.font, /Courier New/);
+  await page.reload();
+  await pageReady(page);
+  const reloaded = await look();
+  assert.equal(reloaded.background, '#ffffff');
+  assert.match(reloaded.font, /Courier New/);
+  await openMenu(page);
+  assert.equal(await menuEntry(page, 'Light theme').getAttribute('aria-checked'), 'true');
+  await menuEntry(page, 'Light theme').click();
+  assert.equal((await look()).background, dark.background);
+  await context.close();
+});
+
+test('should show version, user and project links on the About tab', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  assert.equal(await page.locator('#cw-about').isVisible(), false);
+  await page.locator('#cw-menu [role=tab]', { hasText: 'About' }).click();
+  assert.equal(await page.locator('#cw-about').isVisible(), true);
+  const facts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#cw-about dt')].map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
+  assert.match(facts.Version, /^\d+\.\d+\.\d+$/);
+  assert.match(facts.ttyd, /^\d+\.\d+\.\d+$/);
+  assert.equal(facts['Signed in as'], 'tester');
+  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-about li a')].map((a) => [a.textContent.trim(), a.href, a.target, a.rel]));
+  assert.deepEqual(links.map((link) => link[0]), ['Source code', 'Documentation', 'Report a problem', 'Licence: GPL-3.0', 'Donate']);
+  for (const [label, href, target, rel] of links) {
+    const expected = label === 'Donate' ? 'https://paypal.me/' : 'https://github.com/Gren-95/claude-web-terminal';
+    assert.ok(href.startsWith(expected), href);
+    assert.equal(target, '_blank');
+    assert.match(rel, /noopener/);
+  }
+  await context.close();
+});
+
+test('should offer the menu sections as tabs, with arrow keys moving between them', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  const tabs = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.textContent + ':' + tab.getAttribute('aria-selected')));
+  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'Copy:false', 'About:false']);
+  const shownPanels = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tabpanel]')].filter((panel) => !panel.hidden).map((panel) => panel.id));
+  assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
+  await page.locator('#cw-menu [role=tab]', { hasText: 'Settings' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await shownPanels(), ['cw-panel-files']);
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await shownPanels(), ['cw-panel-sessions']);
+  await closeMenu(page);
+  await openMenu(page);
+  assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
+  await context.close();
+});
+
+test('should open the menu at the top centre on desktop without focusing an entry', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  const box = await page.evaluate(() => {
+    const rect = document.getElementById('cw-menu').getBoundingClientRect();
+    return { top: rect.top, left: rect.left, right: window.innerWidth - rect.right, focused: document.activeElement.id };
+  });
+  assert.equal(box.top, 16);
+  assert.ok(Math.abs(box.left - box.right) <= 1, JSON.stringify(box));
+  assert.equal(box.focused, 'cw-menu');
+  await context.close();
+});
+
+test('should fill the screen on a phone and scroll long content inside the tab', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.setViewportSize({ width: 360, height: 420 });
+  await openMenu(page);
+  const box = await page.evaluate(() => {
+    const rect = document.getElementById('cw-menu').getBoundingClientRect();
+    const close = document.querySelector('.cw-menu-close').getBoundingClientRect();
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, viewport: [window.innerWidth, window.innerHeight], closeTop: close.top, focused: document.activeElement.id };
+  });
+  assert.deepEqual([box.left, box.top, box.width, box.height], [0, 0, ...box.viewport], JSON.stringify(box));
+  assert.ok(box.closeTop >= 0);
+  assert.equal(box.focused, 'cw-menu');
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.getBoundingClientRect().right));
+  assert.ok(tabs.every((right) => right <= 360), JSON.stringify(tabs));
+  await page.locator('#cw-menu [role=tab]', { hasText: 'About' }).click();
+  const panels = await page.evaluate(() => {
+    const element = document.querySelector('.cw-tab-panels');
+    return { visible: element.clientHeight, content: element.scrollHeight };
+  });
+  assert.ok(panels.content > panels.visible, JSON.stringify(panels));
+  await page.locator('#cw-about li a').last().scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#cw-about li a').last().isVisible(), true);
+  await context.close();
+});
+
+test('should show a notice inside the open menu', async () => {
+  const { page, context } = await openPage(browser);
+  await openTab(page, 'Files');
+  await page.fill('#cw-files input[name=path]', '/etc/passwd');
+  await page.click('#cw-files button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#cw-menu [role=status]'));
+  assert.equal(await page.locator('#cw-menu [role=status]').isVisible(), true);
+  await context.close();
+});
+
+test('should lay the menu out in two columns on a phone and highlight switched-on entries', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await openMenu(page);
+  const columns = await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).gridTemplateColumns.split(' ').length);
+  assert.equal(columns, 2);
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('#cw-menu button.cw-menu-item')].slice(0, 2).map((e) => e.getBoundingClientRect().toJSON()));
+  assert.equal(Math.round(tiles[0].top), Math.round(tiles[1].top));
+  assert.ok(tiles[1].left > tiles[0].right - 1);
+  const wide = await page.evaluate(() => {
+    const list = document.querySelector('#cw-menu .cw-menu-list').getBoundingClientRect().width;
+    return [...document.querySelectorAll('#cw-menu .cw-menu-stepper, #cw-menu label.cw-menu-item')].map((e) => e.getBoundingClientRect().width / list);
+  });
+  assert.equal(wide.length, 2);
+  assert.ok(wide.every((share) => share > 0.95), JSON.stringify(wide));
+  const background = (text) => menuEntry(page, text).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const off = await background('Swipe sideways');
+  await menuEntry(page, 'Swipe sideways').click();
+  assert.equal(await menuEntry(page, 'Swipe sideways').getAttribute('aria-checked'), 'true');
+  assert.notEqual(await background('Swipe sideways'), off);
+  await menuEntry(page, 'Swipe sideways').click();
+  assert.equal(await background('Swipe sideways'), off);
+  assert.equal(await menuEntry(page, 'Swipe sideways').locator('.cw-menu-state').textContent(), 'Off');
+  await context.close();
+});
+
+test('should keep the menu a single column on desktop', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).display), 'flex');
+  await context.close();
+});
