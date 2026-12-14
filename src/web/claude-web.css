@@ -189,25 +189,33 @@ button.cw-menu-item {
   cursor: pointer;
 }
 
-button.cw-menu-item:hover {
-  background: #333;
+/* Only where a pointer can hover: on touch screens the hover state sticks after a tap
+   and would look like a switched-on entry. */
+@media (hover: hover) {
+  button.cw-menu-item:hover {
+    background: #333;
+  }
 }
 
 .cw-menu-label {
   flex: 1 1 auto;
 }
 
+/* The on/off word stays for screen readers; sighted users see the highlighted entry. */
 .cw-menu-state {
-  min-width: 2.5em;
-  padding: 2px 8px;
-  border: 1px solid #666;
-  border-radius: 999px;
-  text-align: center;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.cw-menu-item[aria-checked="true"] .cw-menu-state {
-  background: #eee;
-  color: #111;
+.cw-menu-item[aria-checked="true"],
+button.cw-menu-item[aria-checked="true"]:hover {
+  background: #1f4a7a;
+  box-shadow: inset 0 0 0 2px #8ab4f8;
+  color: #fff;
 }
 
 .cw-menu-stepper button {
@@ -423,8 +431,7 @@ body.cw-light .cw-dialog textarea {
   color: #1f2328;
 }
 
-body.cw-light #cw-bar button[aria-pressed="true"],
-body.cw-light .cw-menu-item[aria-checked="true"] .cw-menu-state {
+body.cw-light #cw-bar button[aria-pressed="true"] {
   background: #1f2328;
   color: #fff;
 }
@@ -443,14 +450,22 @@ body.cw-light #cw-files li button {
   color: #1f2328;
 }
 
-body.cw-light button.cw-menu-item:hover,
 body.cw-light #cw-sessions li a:hover,
 body.cw-light #cw-files li button:hover {
   background: #e8e8e8;
 }
 
-body.cw-light .cw-menu-state {
-  border-color: #999;
+@media (hover: hover) {
+  body.cw-light button.cw-menu-item:hover {
+    background: #e8e8e8;
+  }
+}
+
+body.cw-light .cw-menu-item[aria-checked="true"],
+body.cw-light button.cw-menu-item[aria-checked="true"]:hover {
+  background: #cfe3ff;
+  box-shadow: inset 0 0 0 2px #0550ae;
+  color: #1f2328;
 }
 
 body.cw-light #cw-files ul {
@@ -603,4 +618,61 @@ body.cw-light #cw-about dt {
 
 body.cw-light #cw-about li a {
   color: #0550ae;
+}
+
+.cw-menu-item {
+  position: relative;
+}
+
+/* Phones: entries become tiles in two columns. Rows with their own controls (text size,
+   font) and the About section keep the full width. */
+@media (pointer: coarse), (max-width: 480px) {
+  #cw-menu {
+    width: min(26rem, 94vw);
+    box-sizing: border-box;
+  }
+
+  #cw-menu .cw-menu-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-content: start;
+  }
+
+  button.cw-menu-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    min-height: 76px;
+    padding: 8px 6px;
+    background: #262626;
+    text-align: center;
+  }
+
+  button.cw-menu-item .cw-menu-label {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  button.cw-menu-item .cw-icon {
+    width: 1.5em;
+    height: 1.5em;
+  }
+
+  /* Tiles first, so no cell stays empty; then the full-width rows, then About. */
+  .cw-menu-stepper,
+  label.cw-menu-item {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .cw-menu-section {
+    grid-column: 1 / -1;
+    order: 2;
+  }
+
+  body.cw-light button.cw-menu-item {
+    background: #f0f0f0;
+  }
 }
