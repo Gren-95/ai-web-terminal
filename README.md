@@ -276,5 +276,6 @@ gives the reason. If ttyd listens on another socket path, set `TTYD_SOCKET` to m
 
 Rebuild the image and recreate the container. The tmux session is not affected.
 
-The injected page is tied to the ttyd version in the image. If ttyd changes its page
-layout, the build stops with an error instead of producing a broken page.
+The page scripts are tied to the ttyd version, which the Dockerfile pins
+(`TTYD_VERSION`). If a new ttyd changes its page layout or stops exposing the terminal
+object, the build stops with an error instead of producing a broken page.

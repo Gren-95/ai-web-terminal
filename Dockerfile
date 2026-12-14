@@ -4,7 +4,10 @@
 # upload_server.py (second unix socket) takes pasted and uploaded files; the scripts in web/ are added to
 # ttyd's page at build time and served as /opt/claude-web/index.html (ttyd -I).
 FROM alpine:3.22
-RUN apk add --no-cache ttyd util-linux tini python3 curl
+# The page scripts patch ttyd's own page and use its window.term, so the ttyd version is
+# pinned. To move to a new one: change it here, rebuild, and check the page in a browser.
+ARG TTYD_VERSION=1.7.7
+RUN apk add --no-cache "ttyd~${TTYD_VERSION}" util-linux tini python3 curl
 COPY upload_server.py inject_script.py entrypoint.sh healthcheck.sh /opt/claude-web/
 COPY web /opt/claude-web/web/
 RUN chmod 755 /opt/claude-web/entrypoint.sh /opt/claude-web/healthcheck.sh \
