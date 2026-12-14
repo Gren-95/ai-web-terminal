@@ -14,9 +14,11 @@ async function openFiles(page) {
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#cw-files li .cw-files-name')].map((e) => e.textContent));
 const entry = (page, name) => page.locator('#cw-files li button', { hasText: name });
 
+// Opens a folder (or goes up) and waits until the listing shows the new path.
 async function enter(page, name) {
+  const pathBefore = await page.locator('.cw-files-path').textContent();
   await entry(page, name).click();
-  await page.waitForTimeout(400);
+  await page.waitForFunction((before) => document.querySelector('.cw-files-path').textContent !== before, pathBefore);
 }
 
 test('should walk folders, hide links that lead outside, and download a file', async () => {
@@ -42,7 +44,7 @@ test('should refuse a typed path outside the download directories', async () => 
   await openFiles(page);
   await page.fill('#cw-files input[name=path]', '/etc/passwd');
   await page.click('#cw-files button[type=submit]');
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => document.querySelector('[role=status]'));
   assert.equal(await notice(page), 'No such file in a download directory.');
   await context.close();
 });

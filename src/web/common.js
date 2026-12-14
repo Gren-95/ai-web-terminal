@@ -3,7 +3,7 @@
   'use strict';
 
   var NOTICE_MS = 4000;
-  var TERM_POLL_MS = 200;
+  var TERM_POLL_MS = 50;
   var notice = null;
   var noticeTimer = null;
 
@@ -23,15 +23,25 @@
     noticeTimer = setTimeout(function () { notice.style.display = 'none'; }, NOTICE_MS);
   }
 
-  // ttyd creates the terminal after the page loads; call back once it exists.
+  // ttyd creates the terminal after the page loads; call back once it exists. One timer
+  // serves every caller, and claudeWeb.isTerminalReady tells when they have all run.
+  var waiting = [];
+  var poll = setInterval(function () {
+    if (!window.term) {
+      return;
+    }
+    clearInterval(poll);
+    waiting.forEach(function (callback) { callback(window.term); });
+    waiting = null;
+    window.claudeWeb.isTerminalReady = true;
+  }, TERM_POLL_MS);
+
   function whenTerminalReady(callback) {
-    var poll = setInterval(function () {
-      if (!window.term) {
-        return;
-      }
-      clearInterval(poll);
+    if (waiting) {
+      waiting.push(callback);
+    } else {
       callback(window.term);
-    }, TERM_POLL_MS);
+    }
   }
 
   var configRequest = fetch('/_paste/config.json', { credentials: 'same-origin' })
@@ -40,6 +50,7 @@
   window.claudeWeb = {
     showNotice: showNotice,
     whenTerminalReady: whenTerminalReady,
+    isTerminalReady: false,
     config: configRequest
   };
 })();
