@@ -1,5 +1,6 @@
 """Tests for upload_server.py. Run from the repository root: python3 -m unittest discover -s tests"""
 import http.client
+import io
 import json
 import os
 import socket
@@ -10,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 WORK_DIR = tempfile.mkdtemp(prefix="claude-web-test-")
@@ -427,6 +429,46 @@ class HttpTest(unittest.TestCase):
         response, data = self.request("GET", "/_paste/list.json?path=/etc", headers={"Remote-User": "tester"})
         self.assertEqual(response.status, 404)
         self.assertFalse(json.loads(data)["success"])
+
+    def make_tree(self):
+        tree = os.path.join(UPLOAD_DIR, "tree")
+        os.makedirs(os.path.join(tree, "sub"), exist_ok=True)
+        for name, content in (("a.txt", "alpha"), (os.path.join("sub", "b.txt"), "beta")):
+            with open(os.path.join(tree, name), "w") as handle:
+                handle.write(content)
+        return tree
+
+    def test_should_download_folder_as_zip_without_links(self):
+        tree = self.make_tree()
+        outside = os.path.join(WORK_DIR, "zip-outside")
+        os.makedirs(outside, exist_ok=True)
+        with open(os.path.join(outside, "secret.txt"), "w") as handle:
+            handle.write("secret")
+        for name, target in (("link-file", os.path.join(outside, "secret.txt")), ("link-dir", outside)):
+            link = os.path.join(tree, name)
+            if not os.path.islink(link):
+                os.symlink(target, link)
+        response, data = self.request("GET", "/_paste/zip?path=" + tree, headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("Content-Disposition"), 'attachment; filename="tree.zip"')
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertEqual(sorted(archive.namelist()), ["tree/a.txt", "tree/sub/b.txt"])
+            self.assertEqual(archive.read("tree/sub/b.txt"), b"beta")
+
+    def test_should_refuse_zip_without_login_header_or_outside_roots(self):
+        tree = self.make_tree()
+        response, _ = self.request("GET", "/_paste/zip?path=" + tree)
+        self.assertEqual(response.status, 401)
+        for path in ("/etc", WORK_DIR, os.path.join(tree, "a.txt"), ""):
+            response, _ = self.request("GET", "/_paste/zip?path=" + path, headers={"Remote-User": "tester"})
+            self.assertEqual(response.status, 404, path)
+
+    def test_should_refuse_zip_over_size_or_count_limit(self):
+        tree = self.make_tree()
+        for limit in ("MAX_ZIP_BYTES", "MAX_ZIP_FILES"):
+            with mock.patch.object(upload_server, limit, 1):
+                response, data = self.request("HEAD", "/_paste/zip?path=" + tree, headers={"Remote-User": "tester"})
+            self.assertEqual(response.status, 413, limit)
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):
