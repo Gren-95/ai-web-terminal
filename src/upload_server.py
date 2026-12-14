@@ -45,6 +45,7 @@ START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 MAX_JSON_BYTES = 1024
+MAX_DRAINED_BYTES = 64 * 1024
 LIST_TIMEOUT_SECONDS = 5
 MAX_LISTED_ENTRIES = 2000
 MAX_ZIP_BYTES = int(os.environ.get("MAX_ZIP_MB", "2048")) * 1024 * 1024
@@ -505,6 +506,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length", ""))
             if not 0 < length <= MAX_JSON_BYTES:
+                # Take a modestly oversized body off the wire first, so the client is not
+                # cut off mid-send and can read the answer.
+                if 0 < length <= MAX_DRAINED_BYTES:
+                    self.rfile.read(length)
                 raise ValueError("unexpected length")
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
