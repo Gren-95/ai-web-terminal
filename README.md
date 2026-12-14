@@ -91,6 +91,70 @@ claude.example.com {
 Keep everything inside one `route` block. Caddy runs `handle` blocks before `route`, so
 a nested `handle` would skip the login.
 
+### Other proxies and login systems
+
+The examples below are starting points. This project is only tested with Caddy and
+Authelia.
+
+**Header name.** The login name header appears in two places that must agree: the ttyd
+`-H` option in the container command and the `AUTH_HEADER` variable.
+
+| Login system | Header |
+|---|---|
+| Authelia | `Remote-User` |
+| Authentik (proxy provider) | `X-authentik-username` |
+| oauth2-proxy (`--set-xauthrequest`) | `X-Auth-Request-User` |
+
+Whatever sets the header, the proxy must drop a copy sent by the client.
+
+**nginx.** Mount the socket directory into nginx. The login redirect for signed-out users
+is left out here; take it from your login system's nginx guide.
+
+```nginx
+upstream claude_ttyd  { server unix:/sockets/ttyd.sock; }
+upstream claude_paste { server unix:/sockets/paste.sock; }
+
+server {
+    listen 443 ssl;
+    server_name claude.example.com;
+
+    location = /internal/auth {
+        internal;
+        proxy_pass http://authelia:9091/api/authz/auth-request;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header X-Original-URL $scheme://$http_host$request_uri;
+    }
+
+    location / {
+        auth_request /internal/auth;
+        auth_request_set $login_name $upstream_http_remote_user;
+        proxy_set_header Remote-User $login_name;
+        proxy_set_header Host $host;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1d;
+        proxy_pass http://claude_ttyd;
+    }
+
+    location /_paste/ {
+        auth_request /internal/auth;
+        auth_request_set $login_name $upstream_http_remote_user;
+        proxy_set_header Remote-User $login_name;
+        proxy_set_header Host $host;
+        client_max_body_size 500m;
+        proxy_request_buffering off;
+        proxy_pass http://claude_paste;
+    }
+}
+```
+
+**Traefik.** At the time of writing Traefik cannot proxy HTTP to a unix socket. Put a
+small Caddy or nginx container between Traefik and the sockets, on a Docker network that
+only those two share, and keep the forward-auth middleware on the Traefik router.
+
 ## Hardening
 
 A password alone should not open a root shell. Checklist:

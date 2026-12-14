@@ -16,6 +16,8 @@ services:
     environment:
       UPLOAD_DIR: /srv/claude-web/uploads
       ALLOWED_ORIGIN: https://claude.example.com
+      # Header your auth proxy sets to the login name. Keep it equal to ttyd -H below.
+      AUTH_HEADER: Remote-User
       # Minutes without input before a tab detaches itself. 0 = never.
       IDLE_MINUTES: "30"
       # Days an uploaded file is kept.

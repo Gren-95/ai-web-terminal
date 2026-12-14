@@ -21,6 +21,8 @@ from http.server import BaseHTTPRequestHandler
 SOCKET_PATH = os.environ.get("PASTE_SOCKET", "/sock/paste.sock")
 UPLOAD_DIR = os.environ["UPLOAD_DIR"]
 ALLOWED_ORIGIN = os.environ["ALLOWED_ORIGIN"]
+# Header the auth proxy sets to the login name. Must match the ttyd -H option.
+AUTH_HEADER = os.environ.get("AUTH_HEADER", "Remote-User")
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 IDLE_MINUTES = int(os.environ.get("IDLE_MINUTES", "0"))
 # Directories files may be downloaded from, separated by ":". Each must be mounted in the
@@ -194,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_download(self, query, with_body):
-        if not self.headers.get("Remote-User"):
+        if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
             return
         requested = urllib.parse.parse_qs(query).get("path", [""])[0]
@@ -258,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/_paste/upload":
             self.send_failure(404, "not_found", "Not found.")
             return
-        if not self.headers.get("Remote-User"):
+        if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
             return
         if self.headers.get("Origin") != ALLOWED_ORIGIN:
