@@ -18,6 +18,8 @@ services:
       ALLOWED_ORIGIN: https://claude.example.com
       # Minutes without input before a tab detaches itself. 0 = never.
       IDLE_MINUTES: "30"
+      # Days an uploaded file is kept.
+      KEEP_DAYS: "7"
     volumes:
       - /srv/proxy-sockets:/sock
       # Same path inside and outside, so the path typed into the terminal is valid on the host.

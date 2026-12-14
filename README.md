@@ -144,7 +144,12 @@ until you do. SSH still works as the way back in.
 
 ## Uploads
 
-- Limit: 500 MB per file. Files older than 7 days are removed on the next upload.
+- Limit: 500 MB per file. Files older than `KEEP_DAYS` days (default 7) are removed on the
+  next upload.
+- Files are created with mode 600. Keep the uploads directory outside any network share:
+  on filesystems with inherited ACLs (ZFS or SMB share datasets) other users can be
+  granted access whatever the mode says. The server checks the directory at start and the
+  first uploaded file, and logs a warning if anyone but the owner can read them.
 - Saved as `paste-<time>-<random>-<name>`. Only letters, digits, `.`, `_` and `-` are
   kept from the original name, because the path is typed into a root prompt.
 
