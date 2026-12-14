@@ -26,6 +26,10 @@ selected in the terminal, that selection is shown instead.
 ## Phones
 
 - The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.
+- Swipe up or down on the terminal to scroll. In tmux or `less` the application scrolls;
+  otherwise the terminal's own scrollback moves.
+- Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
+- Swipe sideways for arrow keys can be turned on in the menu.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button holds the settings: text size, font, light theme, key buttons on or
   off, keep the screen on (where the browser allows it) and notifications.
