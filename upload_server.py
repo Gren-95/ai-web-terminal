@@ -12,6 +12,7 @@ import secrets
 import socketserver
 import stat
 import struct
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -22,6 +23,10 @@ UPLOAD_DIR = os.environ["UPLOAD_DIR"]
 ALLOWED_ORIGIN = os.environ["ALLOWED_ORIGIN"]
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 IDLE_MINUTES = int(os.environ.get("IDLE_MINUTES", "0"))
+START_SCRIPT = os.environ.get("START_SCRIPT", "")
+HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
+SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
+LIST_TIMEOUT_SECONDS = 5
 URL_PREFIX = "/_paste/"
 WEB_FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
 CONTENT_TYPES = {
@@ -122,7 +127,19 @@ def prune_old_uploads():
 
 def page_config():
     """Settings the browser scripts read at start."""
-    return {"idleMinutes": IDLE_MINUTES}
+    return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT)}
+
+
+def list_sessions():
+    """Ask start.sh on the host for the running sessions."""
+    result = subprocess.run(HOST_NAMESPACES + [START_SCRIPT, "--list"], capture_output=True,
+                            text=True, timeout=LIST_TIMEOUT_SECONDS, check=True)
+    sessions = []
+    for line in result.stdout.splitlines():
+        name, _, attached = line.partition("\t")
+        if SESSION_NAME.match(name) and attached.isdigit():
+            sessions.append({"name": name, "attached": int(attached)})
+    return sessions
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -161,6 +178,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_sessions(self):
+        try:
+            sessions = list_sessions()
+        except (subprocess.SubprocessError, OSError) as error:
+            print("session list failed: %r" % error, file=sys.stderr, flush=True)
+            self.send_failure(500, "list_failed", "Could not list the sessions. Please try again.")
+            return
+        self.send_json(200, {"success": True, "sessions": sessions})
+
     def do_GET(self):
         route = urllib.parse.urlsplit(self.path).path
         if not route.startswith(URL_PREFIX):
@@ -169,6 +195,9 @@ class Handler(BaseHTTPRequestHandler):
         name = route[len(URL_PREFIX):]
         if name == "config.json":
             self.send_json(200, page_config())
+            return
+        if name == "sessions.json" and START_SCRIPT:
+            self.send_sessions()
             return
         self.send_web_file(name)
 
