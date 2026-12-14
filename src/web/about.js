@@ -1,4 +1,4 @@
-// About section in the menu, collapsed until opened: what this page is, which version runs, who is signed in, and
+// About tab of the menu: what this page is, which version runs, who is signed in, and
 // where to find the source, the documentation and the issue tracker.
 (function () {
   'use strict';
@@ -62,6 +62,7 @@
   }
 
   window.claudeWeb.config.then(function (config) {
-    window.claudeWeb.menu.addSection('About', 'info', buildContent(config));
+    window.claudeWeb.menu.addTab({ id: 'about', label: 'About', icon: 'info', order: 4 })
+      .appendChild(buildContent(config));
   });
 })();

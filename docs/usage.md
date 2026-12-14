@@ -10,8 +10,8 @@ Every tab attaches to a tmux session on the host. Without an argument that is th
 session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in tmux, and
 creates it on first use. Names may contain letters, digits and underscores.
 
-- Sessions in the menu lists the running sessions with their working directory and last
-  activity, opens or creates one, and can rename or end them.
+- The Sessions tab of the menu lists the running sessions with their working directory
+  and last activity, opens or creates one, and can rename or end them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with
@@ -19,8 +19,8 @@ creates it on first use. Names may contain letters, digits and underscores.
 
 ## Copy text
 
-Copy text from the screen, in the menu, shows what is on the terminal screen as plain
-text that can be selected like any other text, with a Copy all button. If text is
+The Copy tab of the menu shows what is on the terminal screen as plain text that can be
+selected like any other text, with a Copy all button. If text is
 selected in the terminal, that selection is shown instead.
 
 ## Phones
@@ -31,7 +31,8 @@ selected in the terminal, that selection is shown instead.
 - Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
 - Swipe sideways for arrow keys can be turned on in the menu.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
-- The Menu button holds the settings: text size, font, light theme, key buttons on or
+- The Menu button opens a full-screen menu with tabs: Settings, Sessions, Files, Copy and
+  About. Settings holds: text size, font, light theme, key buttons on or
   off, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
@@ -49,7 +50,7 @@ selected in the terminal, that selection is shown instead.
 
 ## Downloads
 
-Get a file from the server, in the menu, opens a file browser. It starts at the download
+The Files tab of the menu is a file browser. It starts at the download
 directories; open folders, go up, and click a file to download it. A path can also be
 typed.
 
@@ -78,7 +79,8 @@ directories need a writable mount at the same path as on the host.
 Long tasks should not need a watched tab. Two ways to hear about the end of one:
 
 **In the browser.** When the terminal rings its bell while the tab is in the background,
-the tab title gets a dot. Turn on Notify me on the terminal bell in the menu to also get a browser notification.
+the tab title gets a dot. Turn on Notify me on the terminal bell in the menu settings to also get a browser
+notification.
 Claude Code rings the bell when it finishes or needs input once its notification channel
 is set to the terminal bell (`/config` in Claude Code, Notifications).
 

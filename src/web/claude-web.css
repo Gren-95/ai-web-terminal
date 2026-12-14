@@ -1,6 +1,46 @@
 /* Layout added around ttyd's terminal: the terminal fills the page, the tool bar sits
    below it. The body is pinned to the visible area: --cw-viewport-height and
    --cw-viewport-top follow it when a phone keyboard opens (see bar.js). */
+/* Colours of the page around the terminal. The terminal's own colours are set in
+   theme.js. */
+body {
+  --cw-page: #000;
+  --cw-bar: #111;
+  --cw-surface: #1a1a1a;
+  --cw-tile: #262626;
+  --cw-control: #222;
+  --cw-hover: #333;
+  --cw-line: #333;
+  --cw-border: #666;
+  --cw-text: #eee;
+  --cw-muted: #bbb;
+  --cw-link: #8ab4f8;
+  --cw-focus: #fff;
+  --cw-on: #1f4a7a;
+  --cw-on-edge: #8ab4f8;
+  --cw-on-text: #fff;
+  --cw-field: #111;
+}
+
+body.cw-light {
+  --cw-page: #fff;
+  --cw-bar: #f0f0f0;
+  --cw-surface: #fff;
+  --cw-tile: #f0f0f0;
+  --cw-control: #fff;
+  --cw-hover: #e8e8e8;
+  --cw-line: #ccc;
+  --cw-border: #999;
+  --cw-text: #1f2328;
+  --cw-muted: #57606a;
+  --cw-link: #0550ae;
+  --cw-focus: #0550ae;
+  --cw-on: #cfe3ff;
+  --cw-on-edge: #0550ae;
+  --cw-on-text: #1f2328;
+  --cw-field: #fff;
+}
+
 html, body {
   height: 100%;
   /* ttyd sets min-height: 100%, which would stop the body shrinking above a keyboard. */
@@ -17,7 +57,7 @@ body {
   display: flex;
   flex-direction: column;
   height: var(--cw-viewport-height, 100%);
-  background: #000;
+  background: var(--cw-page);
 }
 
 #terminal-container {
@@ -37,8 +77,8 @@ body {
   padding: 4px 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  background: #111;
-  border-top: 1px solid #333;
+  background: var(--cw-bar);
+  border-top: 1px solid var(--cw-line);
   font: 14px system-ui, sans-serif;
 }
 
@@ -47,23 +87,23 @@ body {
   min-width: 44px;
   min-height: 32px;
   padding: 4px 12px;
-  border: 1px solid #666;
+  border: 1px solid var(--cw-border);
   border-radius: 8px;
-  background: #222;
-  color: #eee;
+  background: var(--cw-control);
+  color: var(--cw-text);
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
 }
 
 #cw-bar button:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--cw-focus);
   outline-offset: 1px;
 }
 
 #cw-bar button[aria-pressed="true"] {
-  background: #eee;
-  color: #111;
+  background: var(--cw-text);
+  color: var(--cw-surface);
 }
 
 #cw-bar .cw-spacer {
@@ -87,91 +127,138 @@ body:not(.cw-keys) #cw-bar .cw-key {
   }
 }
 
+/* ---- Menu dialog ------------------------------------------------------------------ */
+
+/* Top centre on large screens; the tab panel scrolls, the title and tabs stay in view. */
 dialog.cw-dialog {
-  min-width: min(20rem, 90vw);
+  box-sizing: border-box;
+  width: min(40rem, 94vw);
+  max-height: calc(100% - 32px);
+  margin: 16px auto auto;
   padding: 16px;
-  border: 1px solid #666;
+  border: 1px solid var(--cw-border);
   border-radius: 12px;
-  background: #1a1a1a;
-  color: #eee;
+  background: var(--cw-surface);
+  color: var(--cw-text);
   font: 15px system-ui, sans-serif;
+}
+
+dialog.cw-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.cw-dialog:focus {
+  outline: none;
 }
 
 dialog.cw-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
 
-dialog.cw-dialog h2 {
-  margin: 0 0 8px;
+.cw-menu-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cw-menu-head h2 {
+  flex: 1 1 auto;
+  margin: 0;
   font-size: 17px;
 }
 
-#cw-sessions ul {
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-
-#cw-sessions li a {
-  display: block;
-  padding: 8px;
+/* Every control in the dialog shares one look. Focus rings are drawn inside the control,
+   so a scrolling container never clips them. */
+.cw-dialog button,
+.cw-dialog input,
+.cw-dialog select,
+.cw-dialog textarea {
+  border: 1px solid var(--cw-border);
   border-radius: 8px;
-  color: #eee;
-  text-decoration: none;
-}
-
-#cw-sessions li a:hover,
-#cw-sessions li a:focus-visible {
-  background: #333;
-  outline: none;
-}
-
-#cw-sessions li a[aria-current="page"] {
-  font-weight: 600;
-}
-
-#cw-sessions form {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: end;
-}
-
-#cw-sessions label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1 1 10rem;
-}
-
-#cw-sessions input,
-#cw-sessions button,
-.cw-menu-close,
-.cw-menu-stepper button {
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid #666;
-  border-radius: 8px;
-  background: #222;
-  color: #eee;
+  background: var(--cw-control);
+  color: var(--cw-text);
   font: inherit;
 }
 
-#cw-sessions input:focus-visible,
-#cw-sessions button:focus-visible,
-.cw-dialog button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
+.cw-dialog button,
+.cw-dialog input,
+.cw-dialog select {
+  min-height: 36px;
+  padding: 4px 12px;
 }
+
+.cw-dialog button {
+  cursor: pointer;
+}
+
+.cw-dialog button:focus-visible,
+.cw-dialog input:focus-visible,
+.cw-dialog select:focus-visible,
+.cw-dialog textarea:focus-visible,
+.cw-dialog a:focus-visible {
+  outline: 2px solid var(--cw-focus);
+  outline-offset: -2px;
+}
+
+.cw-menu-close {
+  flex: 0 0 auto;
+  min-width: 40px;
+}
+
+.cw-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--cw-line);
+}
+
+.cw-dialog .cw-tab {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: none;
+  color: var(--cw-muted);
+  white-space: nowrap;
+}
+
+.cw-dialog .cw-tab[aria-selected="true"] {
+  border-bottom-color: var(--cw-on-edge);
+  color: var(--cw-text);
+  font-weight: 600;
+}
+
+.cw-tab-panels {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cw-tab-panel[hidden] {
+  display: none;
+}
+
+/* ---- Settings tab ----------------------------------------------------------------- */
 
 .cw-menu-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 16px;
 }
 
-.cw-menu-item {
+.cw-dialog .cw-menu-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -180,21 +267,9 @@ dialog.cw-dialog h2 {
   border: 0;
   border-radius: 8px;
   background: none;
-  color: #eee;
+  color: var(--cw-text);
   font: inherit;
   text-align: left;
-}
-
-button.cw-menu-item {
-  cursor: pointer;
-}
-
-/* Only where a pointer can hover: on touch screens the hover state sticks after a tap
-   and would look like a switched-on entry. */
-@media (hover: hover) {
-  button.cw-menu-item:hover {
-    background: #333;
-  }
 }
 
 .cw-menu-label {
@@ -211,16 +286,97 @@ button.cw-menu-item {
   white-space: nowrap;
 }
 
-.cw-menu-item[aria-checked="true"],
-button.cw-menu-item[aria-checked="true"]:hover {
-  background: #1f4a7a;
-  box-shadow: inset 0 0 0 2px #8ab4f8;
-  color: #fff;
+.cw-dialog .cw-menu-item[aria-checked="true"] {
+  background: var(--cw-on);
+  box-shadow: inset 0 0 0 2px var(--cw-on-edge);
+  color: var(--cw-on-text);
+}
+
+/* Only where a pointer can hover: on touch screens the hover state sticks after a tap
+   and would look like a switched-on entry. */
+@media (hover: hover) {
+  .cw-dialog button.cw-menu-item:not([aria-checked="true"]):hover,
+  #cw-sessions li a:hover,
+  #cw-files li button:hover {
+    background: var(--cw-hover);
+  }
 }
 
 .cw-menu-stepper button {
   min-width: 44px;
 }
+
+/* Phones: full screen, and the settings become tiles in two columns. Rows with their own
+   controls (text size, font) keep the full width and come after the tiles. */
+@media (pointer: coarse), (max-width: 480px) {
+  dialog.cw-dialog {
+    top: var(--cw-viewport-top, 0);
+    width: 100%;
+    max-width: none;
+    height: var(--cw-viewport-height, 100%);
+    max-height: none;
+    margin: 0;
+    padding: 12px;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* All tabs share the width, icon above label, so none is cut off. */
+  .cw-tabs {
+    gap: 0;
+  }
+
+  .cw-dialog .cw-tab {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 2px;
+    font-size: 12px;
+  }
+
+  .cw-menu-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-content: start;
+  }
+
+  .cw-dialog button.cw-menu-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    min-height: 76px;
+    padding: 8px 6px;
+    background: var(--cw-tile);
+    text-align: center;
+  }
+
+  .cw-dialog button.cw-menu-item[aria-checked="true"] {
+    background: var(--cw-on);
+  }
+
+  button.cw-menu-item .cw-menu-label {
+    flex: 0 0 auto;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+
+  button.cw-menu-item .cw-icon {
+    width: 1.5em;
+    height: 1.5em;
+  }
+
+  .cw-menu-stepper,
+  label.cw-menu-item {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+
+/* ---- Icons ------------------------------------------------------------------------ */
 
 .cw-icon {
   flex: 0 0 auto;
@@ -234,28 +390,81 @@ button.cw-menu-item[aria-checked="true"]:hover {
   vertical-align: -0.25em;
 }
 
-#cw-bar button .cw-icon,
-.cw-menu-close .cw-icon {
+#cw-bar button .cw-icon {
   margin-right: 6px;
 }
 
-#cw-files {
-  width: min(34rem, 92vw);
+/* ---- Sessions tab ----------------------------------------------------------------- */
+
+#cw-sessions ul,
+#cw-files ul,
+#cw-about ul {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
 }
+
+#cw-sessions li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#cw-sessions li a {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--cw-text);
+  text-decoration: none;
+}
+
+#cw-sessions li a[aria-current="page"] .cw-session-name {
+  font-weight: 600;
+}
+
+#cw-sessions .cw-session-name,
+#cw-sessions .cw-session-detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+#cw-sessions .cw-session-detail {
+  color: var(--cw-muted);
+  font-size: 13px;
+}
+
+#cw-sessions li button {
+  flex: 0 0 auto;
+  min-width: 40px;
+}
+
+#cw-sessions form,
+#cw-files form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+#cw-sessions label,
+#cw-files label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 10rem;
+}
+
+/* ---- Files tab -------------------------------------------------------------------- */
 
 #cw-files .cw-files-path {
   margin: 0 0 8px;
   overflow-wrap: anywhere;
-  color: #bbb;
+  color: var(--cw-muted);
 }
 
 #cw-files ul {
-  max-height: 50vh;
-  margin: 0 0 16px;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-  border: 1px solid #444;
+  border: 1px solid var(--cw-line);
   border-radius: 8px;
 }
 
@@ -268,14 +477,7 @@ button.cw-menu-item[aria-checked="true"]:hover {
   padding: 4px 8px;
   border: 0;
   background: none;
-  color: #eee;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
-}
-
-#cw-files li button:hover {
-  background: #333;
 }
 
 #cw-files .cw-files-name {
@@ -283,99 +485,34 @@ button.cw-menu-item[aria-checked="true"]:hover {
   overflow-wrap: anywhere;
 }
 
-#cw-files .cw-files-size {
+#cw-files .cw-files-size,
+#cw-files .cw-files-empty {
   flex: 0 0 auto;
-  color: #bbb;
+  color: var(--cw-muted);
 }
 
 #cw-files .cw-files-empty {
   padding: 12px 8px;
-  color: #bbb;
-}
-
-#cw-files form {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: end;
-}
-
-#cw-files label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1 1 12rem;
-}
-
-#cw-files input,
-#cw-files .cw-files-action,
-#cw-files form button {
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid #666;
-  border-radius: 8px;
-  background: #222;
-  color: #eee;
-  font: inherit;
-}
-
-#cw-files input:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
 }
 
 #cw-files .cw-files-action {
   margin: 0 8px 16px 0;
-  cursor: pointer;
 }
 
 #cw-files .cw-files-action[hidden] {
   display: none;
 }
 
-#cw-sessions li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#cw-sessions li a {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-#cw-sessions .cw-session-name,
-#cw-sessions .cw-session-detail {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-#cw-sessions .cw-session-detail {
-  color: #bbb;
-  font-size: 13px;
-}
-
-#cw-sessions li button {
-  flex: 0 0 auto;
-  min-width: 40px;
-  cursor: pointer;
-}
-
-#cw-copy {
-  width: min(48rem, 94vw);
-}
+/* ---- Copy tab --------------------------------------------------------------------- */
 
 #cw-copy textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
   height: 50vh;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   padding: 8px;
-  border: 1px solid #666;
-  border-radius: 8px;
-  background: #111;
-  color: #eee;
+  background: var(--cw-field);
   font: 13px ui-monospace, Menlo, Consolas, monospace;
 }
 
@@ -385,170 +522,10 @@ button.cw-menu-item[aria-checked="true"]:hover {
   flex-wrap: wrap;
 }
 
-.cw-dialog-actions button {
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid #666;
-  border-radius: 8px;
-  background: #222;
-  color: #eee;
-  font: inherit;
-  cursor: pointer;
-}
-
-.cw-menu-item select {
-  min-height: 36px;
-  padding: 4px 8px;
-  border: 1px solid #666;
-  border-radius: 8px;
-  background: #222;
-  color: #eee;
-  font: inherit;
-}
-
-.cw-menu-item select:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
-}
-
-/* Light theme: the terminal colours are set in theme.js, the page colours here. */
-body.cw-light {
-  background: #fff;
-}
-
-body.cw-light #cw-bar {
-  background: #f0f0f0;
-  border-top-color: #ccc;
-}
-
-body.cw-light #cw-bar button,
-body.cw-light .cw-dialog button,
-body.cw-light .cw-dialog input,
-body.cw-light .cw-dialog select,
-body.cw-light .cw-dialog textarea {
-  border-color: #999;
-  background: #fff;
-  color: #1f2328;
-}
-
-body.cw-light #cw-bar button[aria-pressed="true"] {
-  background: #1f2328;
-  color: #fff;
-}
-
-body.cw-light dialog.cw-dialog {
-  border-color: #999;
-  background: #fff;
-  color: #1f2328;
-}
-
-body.cw-light .cw-menu-item,
-body.cw-light #cw-sessions li a,
-body.cw-light #cw-files li button {
-  background: none;
-  border-color: transparent;
-  color: #1f2328;
-}
-
-body.cw-light #cw-sessions li a:hover,
-body.cw-light #cw-files li button:hover {
-  background: #e8e8e8;
-}
-
-@media (hover: hover) {
-  body.cw-light button.cw-menu-item:hover {
-    background: #e8e8e8;
-  }
-}
-
-body.cw-light .cw-menu-item[aria-checked="true"],
-body.cw-light button.cw-menu-item[aria-checked="true"]:hover {
-  background: #cfe3ff;
-  box-shadow: inset 0 0 0 2px #0550ae;
-  color: #1f2328;
-}
-
-body.cw-light #cw-files ul {
-  border-color: #ccc;
-}
-
-body.cw-light .cw-files-path,
-body.cw-light .cw-files-size,
-body.cw-light .cw-files-empty,
-body.cw-light .cw-session-detail {
-  color: #57606a;
-}
-
-body.cw-light .cw-dialog button:focus-visible,
-body.cw-light .cw-dialog input:focus-visible,
-body.cw-light .cw-dialog select:focus-visible,
-body.cw-light #cw-bar button:focus-visible {
-  outline-color: #0550ae;
-}
-
-/* The menu can be taller than a phone screen: its list scrolls, the title and the Close
-   button stay in view. */
-#cw-menu[open] {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-height: calc(100% - 24px);
-}
-
-#cw-menu .cw-menu-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-#cw-menu h2,
-#cw-menu .cw-menu-close {
-  flex: 0 0 auto;
-}
-
-#cw-menu .cw-menu-close {
-  align-self: flex-start;
-}
-
-.cw-menu-section summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-.cw-menu-section summary::-webkit-details-marker {
-  display: none;
-}
-
-.cw-menu-section summary::after {
-  content: "";
-  flex: 0 0 auto;
-  width: 0.5em;
-  height: 0.5em;
-  margin-right: 0.5em;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-}
-
-.cw-menu-section[open] summary::after {
-  transform: rotate(-135deg);
-}
-
-.cw-menu-section summary:hover {
-  background: #333;
-}
-
-.cw-menu-section summary:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
-}
-
-.cw-menu-section-body {
-  padding: 8px 8px 12px;
-}
+/* ---- About tab -------------------------------------------------------------------- */
 
 #cw-about {
+  padding: 8px 0;
   text-align: center;
 }
 
@@ -558,7 +535,7 @@ body.cw-light #cw-bar button:focus-visible {
 
 #cw-about p {
   margin: 0 0 12px;
-  color: #bbb;
+  color: var(--cw-muted);
 }
 
 #cw-about .cw-about-name {
@@ -577,7 +554,7 @@ body.cw-light #cw-bar button:focus-visible {
 }
 
 #cw-about dt {
-  color: #bbb;
+  color: var(--cw-muted);
 }
 
 #cw-about dd {
@@ -585,94 +562,9 @@ body.cw-light #cw-bar button:focus-visible {
   overflow-wrap: anywhere;
 }
 
-#cw-about ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 #cw-about li a {
   display: block;
   padding: 6px;
   border-radius: 8px;
-  color: #8ab4f8;
-}
-
-#cw-about li a:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
-}
-
-body.cw-light .cw-menu-section summary:hover {
-  background: #e8e8e8;
-}
-
-body.cw-light #cw-about .cw-about-name {
-  color: inherit;
-}
-
-body.cw-light #cw-about p,
-body.cw-light #cw-about dt {
-  color: #57606a;
-}
-
-body.cw-light #cw-about li a {
-  color: #0550ae;
-}
-
-.cw-menu-item {
-  position: relative;
-}
-
-/* Phones: entries become tiles in two columns. Rows with their own controls (text size,
-   font) and the About section keep the full width. */
-@media (pointer: coarse), (max-width: 480px) {
-  #cw-menu {
-    width: min(26rem, 94vw);
-    box-sizing: border-box;
-  }
-
-  #cw-menu .cw-menu-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    align-content: start;
-  }
-
-  button.cw-menu-item {
-    flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-    min-height: 76px;
-    padding: 8px 6px;
-    background: #262626;
-    text-align: center;
-  }
-
-  button.cw-menu-item .cw-menu-label {
-    flex: 0 0 auto;
-    font-size: 14px;
-    line-height: 1.25;
-  }
-
-  button.cw-menu-item .cw-icon {
-    width: 1.5em;
-    height: 1.5em;
-  }
-
-  /* Tiles first, so no cell stays empty; then the full-width rows, then About. */
-  .cw-menu-stepper,
-  label.cw-menu-item {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-
-  .cw-menu-section {
-    grid-column: 1 / -1;
-    order: 2;
-  }
-
-  body.cw-light button.cw-menu-item {
-    background: #f0f0f0;
-  }
+  color: var(--cw-link);
 }

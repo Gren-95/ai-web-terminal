@@ -1,28 +1,42 @@
-// Menu button and its modal. Other scripts add their entries with claudeWeb.menu, so the
-// tool bar itself stays short: key buttons, File and Menu.
+// Menu button and its dialog. The dialog has tabs: Settings holds the switches and
+// choices other scripts register, and scripts with more to show (sessions, files, copy,
+// about) add a tab of their own with claudeWeb.menu.addTab.
 (function () {
   'use strict';
 
+  var icon = window.claudeWeb.icon;
+  var tabs = [];
   var dialog = document.createElement('dialog');
   dialog.id = 'cw-menu';
   dialog.className = 'cw-dialog';
+  dialog.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', 'cw-menu-title');
 
+  var head = document.createElement('div');
+  head.className = 'cw-menu-head';
   var title = document.createElement('h2');
   title.id = 'cw-menu-title';
   title.textContent = 'Menu';
-  var list = document.createElement('div');
-  list.className = 'cw-menu-list';
   var close = document.createElement('button');
   close.type = 'button';
   close.className = 'cw-menu-close';
-  close.appendChild(window.claudeWeb.icon('close'));
-  close.appendChild(document.createTextNode('Close'));
+  close.title = 'Close';
+  close.setAttribute('aria-label', 'Close the menu');
+  close.appendChild(icon('close'));
   close.addEventListener('click', function () { dialog.close(); });
+  head.appendChild(title);
+  head.appendChild(close);
 
-  dialog.appendChild(title);
-  dialog.appendChild(list);
-  dialog.appendChild(close);
+  var tabList = document.createElement('div');
+  tabList.className = 'cw-tabs';
+  tabList.setAttribute('role', 'tablist');
+  tabList.setAttribute('aria-label', 'Menu sections');
+  var panels = document.createElement('div');
+  panels.className = 'cw-tab-panels';
+
+  dialog.appendChild(head);
+  dialog.appendChild(tabList);
+  dialog.appendChild(panels);
   dialog.addEventListener('close', function () {
     if (window.term) {
       window.term.focus();
@@ -30,29 +44,74 @@
   });
   document.body.appendChild(dialog);
 
-  function makeLabel(text) {
-    var label = document.createElement('span');
-    label.className = 'cw-menu-label';
-    label.textContent = text;
-    return label;
+  function showTab(id) {
+    tabs.forEach(function (tab) {
+      var isShown = tab.id === id;
+      tab.button.setAttribute('aria-selected', String(isShown));
+      tab.button.tabIndex = isShown ? 0 : -1;
+      tab.panel.hidden = !isShown;
+      if (isShown && tab.onShow) {
+        tab.onShow();
+      }
+    });
   }
+
+  // Left and right arrows move between tabs, as in any tab list.
+  function onTabKey(event) {
+    var step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) {
+      return;
+    }
+    var current = tabs.findIndex(function (tab) { return tab.button === event.currentTarget; });
+    var next = tabs[(current + step + tabs.length) % tabs.length];
+    showTab(next.id);
+    next.button.focus();
+  }
+
+  // options: id, label, icon, order (position among the tabs), onShow (called each time
+  // the tab is shown). Returns the panel to fill.
+  function addTab(options) {
+    var button = document.createElement('button');
+    var panel = document.createElement('div');
+    button.type = 'button';
+    button.id = 'cw-tab-' + options.id;
+    button.className = 'cw-tab';
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', 'cw-panel-' + options.id);
+    button.setAttribute('aria-selected', 'false');
+    button.tabIndex = -1;
+    button.appendChild(icon(options.icon));
+    button.appendChild(document.createTextNode(options.label));
+    button.addEventListener('click', function () { showTab(options.id); });
+    button.addEventListener('keydown', onTabKey);
+    panel.id = 'cw-panel-' + options.id;
+    panel.className = 'cw-tab-panel';
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    panel.hidden = true;
+
+    var tab = { id: options.id, order: options.order, button: button, panel: panel, onShow: options.onShow };
+    var before = tabs.findIndex(function (other) { return other.order > tab.order; });
+    if (before === -1) {
+      tabs.push(tab);
+      tabList.appendChild(button);
+    } else {
+      tabList.insertBefore(button, tabs[before].button);
+      tabs.splice(before, 0, tab);
+    }
+    panels.appendChild(panel);
+    return panel;
+  }
+
+  var list = addTab({ id: 'settings', label: 'Settings', icon: 'menu', order: 0 });
+  list.classList.add('cw-menu-list');
 
   function fill(item, label, iconName) {
-    item.appendChild(window.claudeWeb.icon(iconName));
-    item.appendChild(makeLabel(label));
-  }
-
-  // An entry that closes the menu and then does something, such as opening a dialog.
-  function addAction(label, iconName, onClick) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'cw-menu-item';
-    fill(button, label, iconName);
-    button.addEventListener('click', function () {
-      dialog.close();
-      onClick();
-    });
-    list.appendChild(button);
+    var text = document.createElement('span');
+    text.className = 'cw-menu-label';
+    text.textContent = label;
+    item.appendChild(icon(iconName));
+    item.appendChild(text);
   }
 
   // An on/off entry. onChange gets the wanted state and may return (or resolve to) the
@@ -117,28 +176,18 @@
     list.appendChild(row);
   }
 
-  // A collapsed section: the label opens and closes the content below it.
-  function addSection(label, iconName, content) {
-    var section = document.createElement('details');
-    var summary = document.createElement('summary');
-    section.className = 'cw-menu-section';
-    summary.className = 'cw-menu-item';
-    fill(summary, label, iconName);
-    content.classList.add('cw-menu-section-body');
-    section.appendChild(summary);
-    section.appendChild(content);
-    list.appendChild(section);
-  }
-
   window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
+    showTab('settings');
     dialog.showModal();
+    // Focus the dialog itself, so no entry starts with a focus ring.
+    dialog.focus();
   }, 'menu');
 
   window.claudeWeb.menu = {
-    addAction: addAction,
+    addTab: addTab,
     addToggle: addToggle,
     addStepper: addStepper,
     addChoice: addChoice,
-    addSection: addSection
+    close: function () { dialog.close(); }
   };
 })();

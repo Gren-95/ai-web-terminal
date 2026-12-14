@@ -21,6 +21,17 @@ HEAD_TAGS = (
     # Must run before ttyd's own script in the body opens the websocket.
     '<script src="/_paste/socket.js"></script>'
 )
+# If the page scripts did not load (the upload endpoint was still starting when the page
+# was fetched), the page has no tool bar. This inline check notices and loads the page
+# again, a few times at most.
+SELF_CHECK = (
+    "<script>window.addEventListener('load',function(){setTimeout(function(){"
+    "var key='claude-web-reloads',tries=Number(sessionStorage.getItem(key)||0);"
+    "if(window.claudeWeb&&window.claudeWeb.bar){sessionStorage.removeItem(key);return;}"
+    "if(tries<5){sessionStorage.setItem(key,String(tries+1));"
+    "setTimeout(function(){location.reload();},1000*Math.pow(2,tries));}"
+    "},2000);});</script>"
+)
 BODY_END = "</body>"
 # The page scripts reach the terminal through this global, set by ttyd's own script.
 TERMINAL_GLOBAL = "window.term="
@@ -36,7 +47,7 @@ def main():
             sys.exit("ttyd page layout changed: expected exactly one %s" % anchor)
     if TERMINAL_GLOBAL not in page:
         sys.exit("ttyd page changed: it no longer sets window.term")
-    page = page.replace(HEAD_END, HEAD_TAGS + HEAD_END).replace(BODY_END, SCRIPT_TAGS + BODY_END)
+    page = page.replace(HEAD_END, HEAD_TAGS + HEAD_END).replace(BODY_END, SCRIPT_TAGS + SELF_CHECK + BODY_END)
     with open(target, "w", encoding="utf-8") as handle:
         handle.write(page)
 

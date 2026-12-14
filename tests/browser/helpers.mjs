@@ -50,6 +50,16 @@ export async function openMenu(page) {
   await page.waitForSelector('#cw-menu[open]');
 }
 
+// Opens the menu on one of its tabs: Settings, Sessions, Files, Copy or About.
+export async function openTab(page, name) {
+  await openMenu(page);
+  await page.locator('#cw-menu [role=tab]', { hasText: name }).click();
+}
+
+export async function closeMenu(page) {
+  await page.click('.cw-menu-close');
+}
+
 export function menuEntry(page, text) {
   return page.locator('#cw-menu .cw-menu-item', { hasText: text });
 }
