@@ -23,6 +23,10 @@ UPLOAD_DIR = os.environ["UPLOAD_DIR"]
 ALLOWED_ORIGIN = os.environ["ALLOWED_ORIGIN"]
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 IDLE_MINUTES = int(os.environ.get("IDLE_MINUTES", "0"))
+# Directories files may be downloaded from, separated by ":". Each must be mounted in the
+# container at the same path as on the host.
+DOWNLOAD_ROOTS = [os.path.realpath(root) for root in
+                  os.environ.get("DOWNLOAD_ROOTS", UPLOAD_DIR).split(":") if root]
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
@@ -125,6 +129,17 @@ def prune_old_uploads():
             os.unlink(entry.path)
 
 
+def resolve_download(requested):
+    """Return the real path of a downloadable file, or None if it is not allowed."""
+    if not requested.startswith("/"):
+        return None
+    real = os.path.realpath(requested)
+    is_inside_root = any(os.path.commonpath([real, root]) == root for root in DOWNLOAD_ROOTS)
+    if not is_inside_root or not os.path.isfile(real):
+        return None
+    return real
+
+
 def page_config():
     """Settings the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT)}
@@ -178,6 +193,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_download(self, query, with_body):
+        if not self.headers.get("Remote-User"):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        requested = urllib.parse.parse_qs(query).get("path", [""])[0]
+        path = resolve_download(requested)
+        if path is None:
+            self.send_failure(404, "not_found", "No such file in a download directory.")
+            return
+        download_name = safe_name(os.path.basename(path)) or "download"
+        with open(path, "rb") as handle:
+            size = os.fstat(handle.fileno()).st_size
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition", 'attachment; filename="%s"' % download_name)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if not with_body:
+                return
+            while True:
+                chunk = handle.read(READ_CHUNK)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+
     def send_sessions(self):
         try:
             sessions = list_sessions()
@@ -187,12 +229,23 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_json(200, {"success": True, "sessions": sessions})
 
+    def do_HEAD(self):
+        url = urllib.parse.urlsplit(self.path)
+        if url.path == URL_PREFIX + "get":
+            self.send_download(url.query, with_body=False)
+            return
+        self.send_failure(404, "not_found", "Not found.")
+
     def do_GET(self):
-        route = urllib.parse.urlsplit(self.path).path
+        url = urllib.parse.urlsplit(self.path)
+        route = url.path
         if not route.startswith(URL_PREFIX):
             self.send_failure(404, "not_found", "Not found.")
             return
         name = route[len(URL_PREFIX):]
+        if name == "get":
+            self.send_download(url.query, with_body=True)
+            return
         if name == "config.json":
             self.send_json(200, page_config())
             return
