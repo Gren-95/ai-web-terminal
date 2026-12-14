@@ -12,6 +12,11 @@ HEAD_TAGS = (
     '<meta name="viewport" content="width=device-width, initial-scale=1, '
     'interactive-widget=resizes-content">'
     '<link rel="stylesheet" href="/_paste/claude-web.css">'
+    # The manifest sits behind the login, so the browser must send cookies for it.
+    '<link rel="manifest" href="/_paste/manifest.webmanifest" crossorigin="use-credentials">'
+    '<link rel="apple-touch-icon" href="/_paste/icon-180.png">'
+    '<meta name="mobile-web-app-capable" content="yes">'
+    '<meta name="theme-color" content="#111111">'
 )
 BODY_END = "</body>"
 HEAD_END = "</head>"
