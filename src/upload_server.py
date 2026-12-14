@@ -14,6 +14,7 @@ import stat
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import zipfile
@@ -34,6 +35,12 @@ DOWNLOAD_ROOTS = [os.path.realpath(root) for root in
 # writable in the container at the same path as on the host.
 UPLOAD_ROOTS = [os.path.realpath(root) for root in
                 os.environ.get("UPLOAD_ROOTS", UPLOAD_DIR).split(":") if root]
+# File that records who uploaded, downloaded and changed what, one JSON object per line.
+# Empty turns it off. start.sh writes its attach lines to the same file (see start.conf).
+AUDIT_LOG = os.environ.get("AUDIT_LOG", "")
+AUDIT_MAX_BYTES = 5 * 1024 * 1024
+AUDIT_LOCK = threading.Lock()
+MAX_LOGGED_TEXT = 300
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
@@ -239,6 +246,27 @@ def collect_zip_files(folder):
     return files
 
 
+def write_audit(user, action, **details):
+    """Append one line to the audit log. Values are JSON-encoded, so text taken from a
+    request cannot break out of its line or forge another entry."""
+    if not AUDIT_LOG:
+        return
+    entry = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+             "user": str(user or "unknown")[:MAX_LOGGED_TEXT], "action": action}
+    for key, value in details.items():
+        entry[key] = value[:MAX_LOGGED_TEXT] if isinstance(value, str) else value
+    line = json.dumps(entry, ensure_ascii=True) + "\n"
+    with AUDIT_LOCK:
+        try:
+            if os.path.exists(AUDIT_LOG) and os.path.getsize(AUDIT_LOG) > AUDIT_MAX_BYTES:
+                os.replace(AUDIT_LOG, AUDIT_LOG + ".1")
+            fd = os.open(AUDIT_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(line)
+        except OSError as error:
+            print("audit log failed: %r" % error, file=sys.stderr, flush=True)
+
+
 def page_config():
     """Settings the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT)}
@@ -267,6 +295,9 @@ def run_start_script(*arguments):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-web-paste"
+
+    def audit(self, action, **details):
+        write_audit(self.headers.get(AUTH_HEADER), action, **details)
 
     def address_string(self):
         return "caddy"
@@ -308,8 +339,11 @@ class Handler(BaseHTTPRequestHandler):
         requested = urllib.parse.parse_qs(query).get("path", [""])[0]
         path = resolve_download(requested)
         if path is None:
+            self.audit("denied", what="download", path=requested)
             self.send_failure(404, "not_found", "No such file in a download directory.")
             return
+        if with_body:
+            self.audit("download", path=path)
         download_name = safe_name(os.path.basename(path)) or "download"
         with open(path, "rb") as handle:
             size = os.fstat(handle.fileno()).st_size
@@ -335,6 +369,7 @@ class Handler(BaseHTTPRequestHandler):
         requested = urllib.parse.parse_qs(query).get("path", [""])[0]
         folder = resolve_inside_roots(requested)
         if folder is None or not os.path.isdir(folder):
+            self.audit("denied", what="zip", path=requested)
             self.send_failure(404, "not_found", "No such folder in a download directory.")
             return
         try:
@@ -356,6 +391,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if not with_body:
             return
+        self.audit("zip", path=folder, files=len(files))
         with zipfile.ZipFile(self.wfile, "w", zipfile.ZIP_DEFLATED) as archive:
             for path, name in files:
                 try:
@@ -373,6 +409,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             listing = None
         if listing is None:
+            self.audit("denied", what="list", path=requested)
             self.send_failure(404, "not_found", "No such folder in a download directory.")
             return
         self.send_json(200, dict(listing, success=True))
@@ -432,6 +469,7 @@ class Handler(BaseHTTPRequestHandler):
             return os.path.join(UPLOAD_DIR, build_file_name(client_name, head))
         folder = resolve_upload_dir(urllib.parse.unquote(target))
         if folder is None:
+            self.audit("denied", what="upload", path=urllib.parse.unquote(target))
             self.send_failure(404, "not_found", "Files cannot be uploaded into that folder.")
             return None
         name = safe_name(client_name)
@@ -477,6 +515,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_failure(409, "session_failed", "The session could not be changed. It may "
                               "be gone, or the new name may be taken.")
             return
+        self.audit("session_" + action, session=name, **({"newName": new_name} if action == "rename" else {}))
         self.send_json(200, {"success": True})
 
     def do_POST(self):
@@ -490,6 +529,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
             return
         if self.headers.get("Origin") != ALLOWED_ORIGIN:
+            self.audit("denied", what=action, origin=self.headers.get("Origin", ""))
             self.send_failure(403, "bad_origin", "Request refused.")
             return
         if action == "upload":
@@ -533,6 +573,7 @@ class Handler(BaseHTTPRequestHandler):
         prune_old_uploads()
         if not self.server.has_warned_exposed:
             self.server.has_warned_exposed = warn_if_exposed(path)
+        self.audit("upload", path=path, size=length)
         self.send_json(200, {"success": True, "path": path})
 
 

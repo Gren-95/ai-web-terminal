@@ -15,6 +15,7 @@ WORKDIR=/root
 SESSION=claude-web
 EXTRA_PATH=/root/.local/bin
 ON_ATTACH=
+AUDIT_LOG=
 CONF="$(dirname "$0")/start.conf"
 [ -f "$CONF" ] && . "$CONF"
 
@@ -88,19 +89,28 @@ if [ -n "$NAME" ]; then
 	SESSION="$SESSION-$NAME"
 fi
 cd "$WORKDIR" || exit 1
-if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+# "=" makes tmux match the name exactly; without it "claude-web" would also match
+# "claude-web-blog".
+if ! tmux has-session -t "=$SESSION" 2>/dev/null; then
 	# When Claude exits, leave a root shell in the window instead of closing it.
 	CMD="claude; exec $SHELL -l"
 	# The first session starts the tmux server inside the scope; later ones join it.
 	systemd-run --scope --quiet --collect --unit "$SCOPE" \
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD" 2>/dev/null ||
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD"
-	tmux set-option -t "$SESSION" mouse on
-	tmux set-option -t "$SESSION" history-limit 50000
+	tmux set-option -t "=$SESSION:" mouse on
+	tmux set-option -t "=$SESSION:" history-limit 50000
+fi
+if [ -n "$AUDIT_LOG" ]; then
+	# Same file and line format as the upload server. The login name comes from a
+	# request header, so only harmless characters are kept.
+	AUDIT_USER=$(printf '%s' "${TTYD_USER:-unknown}" | tr -cd 'A-Za-z0-9._@-' | cut -c1-100)
+	( umask 077; printf '{"time": "%s", "user": "%s", "action": "attach", "session": "%s"}\n' \
+		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AUDIT_USER" "$NAME" >> "$AUDIT_LOG" )
 fi
 if [ -n "$ON_ATTACH" ]; then
 	# TTYD_USER is the login name the auth proxy passed to ttyd.
 	( CLAUDE_WEB_USER="${TTYD_USER:-unknown}" CLAUDE_WEB_SESSION="$SESSION" \
 		sh -c "$ON_ATTACH" >/dev/null 2>&1 & )
 fi
-exec tmux attach-session -t "$SESSION"
+exec tmux attach-session -t "=$SESSION"

@@ -45,6 +45,24 @@ a browser tab attaches, with the login name in `CLAUDE_WEB_USER`. A message you 
 cause means someone else is in your terminal. `host/start.conf.example` has ntfy and Telegram
 examples.
 
+### Audit log
+
+Set `AUDIT_LOG` to a file path in two places: the container environment and
+`host/start.conf`. Mount the file's directory into the container at the same path. The
+file then gets one JSON object per line for every attach, upload, download, zip download,
+session rename or end, and for refused requests (paths outside the allowed directories,
+requests from another origin):
+
+```json
+{"time": "2026-01-05T10:12:44Z", "user": "alice", "action": "attach", "session": ""}
+{"time": "2026-01-05T10:13:02Z", "user": "alice", "action": "download", "path": "/srv/exports/report.pdf"}
+{"time": "2026-01-05T10:13:40Z", "user": "alice", "action": "denied", "what": "download", "path": "/etc/shadow"}
+```
+
+The file is created with mode 600 and moved to `audit.log.1` when it passes 5 MB. It does
+not record what is typed in the terminal. Someone with the root shell can edit the file,
+so ship it elsewhere if you need a record they cannot change.
+
 ### Second factor with Authelia
 
 Give the terminal host its own rule with `two_factor`, above any wider rule:

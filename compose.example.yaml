@@ -28,6 +28,9 @@ services:
       # Directories the file browser may upload into, ":" separated. Default: UPLOAD_DIR.
       # Each one needs a writable volume below with the same path on both sides.
       # UPLOAD_ROOTS: /srv/claude-web/uploads:/srv/inbox
+      # Audit log, one JSON object per line. Mount its directory (same path on both sides)
+      # and set the same path as AUDIT_LOG in host/start.conf.
+      # AUDIT_LOG: /srv/claude-web/log/audit.log
       # Path of start.sh on the host; lets the page list the running sessions.
       START_SCRIPT: /srv/claude-web/host/start.sh
     volumes:

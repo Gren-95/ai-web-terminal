@@ -24,6 +24,7 @@ os.environ.update({
     "PASTE_SOCKET": os.path.join(WORK_DIR, "paste.sock"),
     "IDLE_MINUTES": "25",
     "START_SCRIPT": "/srv/claude-web/start.sh",
+    "AUDIT_LOG": os.path.join(WORK_DIR, "audit.log"),
 })
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 import upload_server  # noqa: E402  (needs the environment above)
@@ -520,6 +521,57 @@ class HttpTest(unittest.TestCase):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=failure):
             status, result = self.post_json("/_paste/sessions/rename", {"name": "blog", "newName": "taken"})
         self.assertEqual((status, result["error"]["code"]), (409, "session_failed"))
+
+    def audit_lines(self):
+        with open(upload_server.AUDIT_LOG) as handle:
+            return [json.loads(line) for line in handle]
+
+    def test_should_record_upload_download_and_refusals_in_audit_log(self):
+        open(upload_server.AUDIT_LOG, "w").close()
+        _, result = self.upload(b"hello", dict(SIGNED_IN, **{"X-File-Name": "audit.txt"}))
+        self.request("GET", "/_paste/get?path=" + result["path"], headers={"Remote-User": "tester"})
+        self.request("HEAD", "/_paste/get?path=" + result["path"], headers={"Remote-User": "tester"})
+        self.request("GET", "/_paste/get?path=/etc/shadow", headers={"Remote-User": "tester"})
+        self.upload(b"x", {"Remote-User": "tester", "Origin": "https://evil.example"})
+        lines = self.audit_lines()
+        self.assertEqual([line["action"] for line in lines], ["upload", "download", "denied", "denied"])
+        self.assertEqual(lines[0]["user"], "tester")
+        self.assertEqual(lines[0]["path"], result["path"])
+        self.assertEqual(lines[0]["size"], 5)
+        self.assertEqual(lines[2]["path"], "/etc/shadow")
+        self.assertEqual(lines[3]["origin"], "https://evil.example")
+        self.assertRegex(lines[0]["time"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertEqual(os.stat(upload_server.AUDIT_LOG).st_mode & 0o777, 0o600)
+
+    def test_should_keep_hostile_text_inside_one_audit_line(self):
+        open(upload_server.AUDIT_LOG, "w").close()
+        hostile = '/etc/x","action":"upload"}\n{"user":"root'
+        upload_server.write_audit('eve"\n{"action":"forged"}', "denied", what="download", path=hostile)
+        with open(upload_server.AUDIT_LOG) as handle:
+            raw = handle.read()
+        self.assertEqual(raw.count("\n"), 1)
+        entry = json.loads(raw)
+        self.assertEqual(entry["action"], "denied")
+        self.assertEqual(entry["path"], hostile)
+
+    def test_should_rotate_audit_log_when_it_grows_too_large(self):
+        with open(upload_server.AUDIT_LOG, "w") as handle:
+            handle.write("x" * 50)
+        with mock.patch.object(upload_server, "AUDIT_MAX_BYTES", 10):
+            upload_server.write_audit("tester", "upload", path="/a")
+        self.assertEqual(len(self.audit_lines()), 1)
+        self.assertTrue(os.path.exists(upload_server.AUDIT_LOG + ".1"))
+
+    def test_should_record_session_changes_in_audit_log(self):
+        open(upload_server.AUDIT_LOG, "w").close()
+        finished = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished):
+            self.post_json("/_paste/sessions/rename", {"name": "blog", "newName": "notes"})
+            self.post_json("/_paste/sessions/end", {"name": "notes"})
+        lines = self.audit_lines()
+        self.assertEqual([(line["action"], line["session"]) for line in lines],
+                         [("session_rename", "blog"), ("session_end", "notes")])
+        self.assertEqual(lines[0]["newName"], "notes")
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):

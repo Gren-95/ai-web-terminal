@@ -23,3 +23,8 @@ EXTRA_PATH=/root/.local/bin
 # Telegram (token and chat id in a root-only file that sets BOT_TOKEN and CHAT_ID):
 # ON_ATTACH='. /root/.config/claude-web-telegram.env; curl -s "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT_ID" --data-urlencode "text=claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION"'
 ON_ATTACH=
+
+# File that records every attach as one JSON line. Give the container the same path in
+# its AUDIT_LOG variable (and mount the directory there), so uploads, downloads and
+# session changes land in the same file.
+AUDIT_LOG=
