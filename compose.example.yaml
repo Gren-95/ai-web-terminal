@@ -20,6 +20,9 @@ services:
       IDLE_MINUTES: "30"
       # Days an uploaded file is kept.
       KEEP_DAYS: "7"
+      # Directories the Get button may download from, ":" separated. Default: UPLOAD_DIR.
+      # Each one needs a volume below with the same path on both sides.
+      # DOWNLOAD_ROOTS: /srv/claude-web/uploads:/srv/exports
       # Path of start.sh on the host; lets the page list the running sessions.
       START_SCRIPT: /srv/claude-web/start.sh
     volumes:
