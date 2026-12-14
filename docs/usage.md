@@ -30,6 +30,7 @@ selected in the terminal, that selection is shown instead.
   otherwise the terminal's own scrollback moves.
 - Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
 - Swipe sideways for arrow keys can be turned on in the menu.
+- Tool bar above the terminal, in the menu settings, moves the bar to the top.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button opens a full-screen menu with tabs: Settings, Sessions, Files, Copy and
   About. Settings holds: text size, font, light theme, key buttons on or

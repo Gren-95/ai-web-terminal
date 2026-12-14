@@ -5,6 +5,7 @@
   'use strict';
 
   var KEYS_SETTING = 'claude-web-keys';
+  var TOP_SETTING = 'claude-web-bar-top';
   var KEYS = [
     { label: 'Esc', name: 'Escape', sequence: '\x1b' },
     { label: 'Tab', name: 'Tab', sequence: '\t' },
@@ -135,8 +136,21 @@
     refit();
   }
 
+  function isOnTop() {
+    return document.body.classList.contains('cw-bar-top');
+  }
+
+  function setOnTop(isTop, shouldRemember) {
+    document.body.classList.toggle('cw-bar-top', isTop);
+    if (shouldRemember) {
+      window.localStorage.setItem(TOP_SETTING, isTop ? 'on' : 'off');
+    }
+    refit();
+  }
+
   KEYS.forEach(addKey);
   setKeysShown(areKeysWanted(), false);
+  setOnTop(window.localStorage.getItem(TOP_SETTING) === 'on', false);
 
   // Pin the page to the visible area, so the terminal and the bar stay above a phone
   // keyboard. Android shrinks the page itself; iOS keeps the page and moves the visible
@@ -181,6 +195,8 @@
   window.claudeWeb.bar = {
     addButton: addButton,
     areKeysShown: areKeysShown,
-    setKeysShown: function (isShown) { setKeysShown(isShown, true); }
+    setKeysShown: function (isShown) { setKeysShown(isShown, true); },
+    isOnTop: isOnTop,
+    setOnTop: function (isTop) { setOnTop(isTop, true); }
   };
 })();

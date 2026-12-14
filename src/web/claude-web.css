@@ -110,6 +110,22 @@ body {
   flex: 1 1 auto;
 }
 
+/* Setting: tool bar above the terminal. */
+body.cw-bar-top #cw-bar {
+  order: -1;
+  border-top: 0;
+  border-bottom: 1px solid var(--cw-line);
+}
+
+/* With the key buttons hidden only Menu and File are left: one at each end. */
+body:not(.cw-keys) #cw-bar {
+  justify-content: space-between;
+}
+
+body:not(.cw-keys) #cw-bar .cw-spacer {
+  display: none;
+}
+
 body:not(.cw-keys) #cw-bar .cw-key {
   display: none;
 }
