@@ -1,12 +1,19 @@
 /* Layout added around ttyd's terminal: the terminal fills the page, the tool bar sits
-   below it. --cw-viewport-height follows the visible area when a phone keyboard opens. */
+   below it. The body is pinned to the visible area: --cw-viewport-height and
+   --cw-viewport-top follow it when a phone keyboard opens (see bar.js). */
 html, body {
   height: 100%;
+  /* ttyd sets min-height: 100%, which would stop the body shrinking above a keyboard. */
+  min-height: 0;
   margin: 0;
   overflow: hidden;
 }
 
 body {
+  position: fixed;
+  top: var(--cw-viewport-top, 0);
+  left: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
   height: var(--cw-viewport-height, 100%);
