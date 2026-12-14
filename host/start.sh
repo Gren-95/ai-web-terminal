@@ -3,8 +3,11 @@
 # Attaches the browser tab to a tmux session, creating it if needed. The tmux server
 # lives in its own systemd scope, so sessions survive a restart of the container.
 #
-# usage: start.sh [name]    attach to the session called name (default session if empty)
-#        start.sh --list    print "name<TAB>attached clients" for each session
+# usage: start.sh [name]             attach to the session called name (default if empty)
+#        start.sh --list             print name, attached clients, last activity (epoch)
+#                                    and working directory, tab separated, per session
+#        start.sh --kill name        end a session
+#        start.sh --rename old new   rename a session
 #
 # The name comes from the page URL (?arg=name), so it is checked before use.
 # Settings: copy start.conf.example to start.conf next to this script (host/).
@@ -21,28 +24,62 @@ export LANG=C.UTF-8 TERM=xterm-256color
 SHELL=$(getent passwd root | cut -d: -f7)
 export SHELL
 
-if [ "$1" = "--list" ]; then
-	tmux list-sessions -F '#{session_name}	#{session_attached}' 2>/dev/null |
-		while IFS='	' read -r name attached; do
-			case "$name" in
-				"$SESSION") printf '\t%s\n' "$attached" ;;
-				"$SESSION"-*) printf '%s\t%s\n' "${name#"$SESSION"-}" "$attached" ;;
-			esac
-		done
-	exit 0
-fi
-
-NAME="$1"
-case "$NAME" in
-	*[!A-Za-z0-9_]*)
-		echo "Session names may only contain letters, digits and underscores."
+# Session names come from the page, so they are checked before any use.
+check_name() {
+	case "$1" in
+		*[!A-Za-z0-9_]*)
+			echo "Session names may only contain letters, digits and underscores."
+			exit 1
+			;;
+	esac
+	if [ "${#1}" -gt 32 ]; then
+		echo "Session names may be at most 32 characters long."
 		exit 1
+	fi
+}
+
+# tmux name of a session: the default one has no suffix.
+full_name() {
+	if [ -n "$1" ]; then
+		printf '%s-%s' "$SESSION" "$1"
+	else
+		printf '%s' "$SESSION"
+	fi
+}
+
+case "$1" in
+	--list)
+		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	#{session_path}' 2>/dev/null |
+			while IFS='	' read -r name attached activity path; do
+				case "$name" in
+					"$SESSION") printf '\t%s\t%s\t%s\n' "$attached" "$activity" "$path" ;;
+					"$SESSION"-*) printf '%s\t%s\t%s\t%s\n' "${name#"$SESSION"-}" "$attached" "$activity" "$path" ;;
+				esac
+			done
+		exit 0
+		;;
+	--kill)
+		check_name "$2"
+		# "=" makes tmux match the name exactly instead of by prefix.
+		exec tmux kill-session -t "=$(full_name "$2")"
+		;;
+	--rename)
+		check_name "$2"
+		check_name "$3"
+		if [ -z "$2" ] || [ -z "$3" ]; then
+			echo "The default session cannot be renamed, and the new name cannot be empty."
+			exit 1
+		fi
+		if tmux has-session -t "=$(full_name "$3")" 2>/dev/null; then
+			echo "A session with that name already exists."
+			exit 1
+		fi
+		exec tmux rename-session -t "=$(full_name "$2")" "$(full_name "$3")"
 		;;
 esac
-if [ "${#NAME}" -gt 32 ]; then
-	echo "Session names may be at most 32 characters long."
-	exit 1
-fi
+
+NAME="$1"
+check_name "$NAME"
 SCOPE="$SESSION-tmux"
 if [ -n "$NAME" ]; then
 	# NAME is safe to use in a variable name: it passed the check above.

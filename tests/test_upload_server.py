@@ -236,14 +236,16 @@ class SessionListTest(unittest.TestCase):
         return sessions, run
 
     def test_should_parse_default_and_named_sessions(self):
-        sessions, run = self.run_with_output("\t1\nblog\t0\nwork_2\t3\n")
-        self.assertEqual(sessions, [{"name": "", "attached": 1}, {"name": "blog", "attached": 0},
-                                    {"name": "work_2", "attached": 3}])
+        sessions, run = self.run_with_output("\t1\t1700000000\t/srv\nblog\t0\t1700000100\t/srv/my blog\n")
+        self.assertEqual(sessions, [
+            {"name": "", "attached": 1, "activity": 1700000000, "path": "/srv"},
+            {"name": "blog", "attached": 0, "activity": 1700000100, "path": "/srv/my blog"}])
         self.assertEqual(run.call_args[0][0][-2:], ["/srv/claude-web/start.sh", "--list"])
 
     def test_should_skip_lines_with_unexpected_names_or_counts(self):
-        sessions, _ = self.run_with_output("bad name\t1\n<script>\t0\nok\tmany\nfine\t2\n")
-        self.assertEqual(sessions, [{"name": "fine", "attached": 2}])
+        sessions, _ = self.run_with_output(
+            "bad name\t1\t1\t/\n<script>\t0\t1\t/\nok\tmany\t1\t/\nshort\t1\nfine\t2\t5\t/x\n")
+        self.assertEqual(sessions, [{"name": "fine", "attached": 2, "activity": 5, "path": "/x"}])
 
     def test_should_return_empty_list_when_no_sessions(self):
         sessions, _ = self.run_with_output("")
@@ -469,6 +471,55 @@ class HttpTest(unittest.TestCase):
             with mock.patch.object(upload_server, limit, 1):
                 response, data = self.request("HEAD", "/_paste/zip?path=" + tree, headers={"Remote-User": "tester"})
             self.assertEqual(response.status, 413, limit)
+    def post_json(self, path, body, headers=None):
+        payload = json.dumps(body).encode() if not isinstance(body, bytes) else body
+        response, data = self.request("POST", path, body=payload, headers=SIGNED_IN if headers is None else headers)
+        return response.status, json.loads(data)
+
+    def test_should_end_and_rename_sessions_through_start_script(self):
+        finished = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished) as run:
+            status, result = self.post_json("/_paste/sessions/end", {"name": "blog"})
+            self.assertEqual((status, result), (200, {"success": True}))
+            self.assertEqual(run.call_args[0][0][-2:], ["--kill", "blog"])
+            status, _ = self.post_json("/_paste/sessions/end", {"name": ""})
+            self.assertEqual(status, 200)
+            status, _ = self.post_json("/_paste/sessions/rename", {"name": "blog", "newName": "notes_2"})
+            self.assertEqual(status, 200)
+            self.assertEqual(run.call_args[0][0][-3:], ["--rename", "blog", "notes_2"])
+
+    def test_should_refuse_session_changes_with_bad_names_without_running_anything(self):
+        with mock.patch.object(upload_server.subprocess, "run") as run:
+            for path, body in (("/_paste/sessions/end", {"name": "a;reboot"}),
+                               ("/_paste/sessions/end", {"name": "$(id)"}),
+                               ("/_paste/sessions/end", {"name": "x" * 33}),
+                               ("/_paste/sessions/end", {"name": ["blog"]}),
+                               ("/_paste/sessions/end", {}),
+                               ("/_paste/sessions/rename", {"name": "", "newName": "x"}),
+                               ("/_paste/sessions/rename", {"name": "blog", "newName": ""}),
+                               ("/_paste/sessions/rename", {"name": "blog", "newName": "new name"}),
+                               ("/_paste/sessions/rename", {"name": "blog"})):
+                status, result = self.post_json(path, body)
+                self.assertEqual((status, result["error"]["code"]), (400, "bad_name"), body)
+            for raw in (b"not json", b"[1]", b"x" * 2000):
+                status, result = self.post_json("/_paste/sessions/end", raw)
+                self.assertEqual((status, result["error"]["code"]), (400, "bad_request"))
+            run.assert_not_called()
+
+    def test_should_refuse_session_changes_without_login_or_from_other_origin(self):
+        with mock.patch.object(upload_server.subprocess, "run") as run:
+            status, _ = self.post_json("/_paste/sessions/end", {"name": "blog"}, headers={"Origin": ORIGIN})
+            self.assertEqual(status, 401)
+            status, _ = self.post_json("/_paste/sessions/end", {"name": "blog"},
+                                       headers={"Remote-User": "tester", "Origin": "https://evil.example"})
+            self.assertEqual(status, 403)
+            run.assert_not_called()
+
+    def test_should_report_conflict_when_start_script_fails(self):
+        failure = subprocess.CalledProcessError(1, ["start.sh"])
+        with mock.patch.object(upload_server.subprocess, "run", side_effect=failure):
+            status, result = self.post_json("/_paste/sessions/rename", {"name": "blog", "newName": "taken"})
+        self.assertEqual((status, result["error"]["code"]), (409, "session_failed"))
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):

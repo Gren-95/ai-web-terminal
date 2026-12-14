@@ -324,3 +324,31 @@ button.cw-menu-item:hover {
 #cw-files .cw-files-action[hidden] {
   display: none;
 }
+
+#cw-sessions li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#cw-sessions li a {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#cw-sessions .cw-session-name,
+#cw-sessions .cw-session-detail {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+#cw-sessions .cw-session-detail {
+  color: #bbb;
+  font-size: 13px;
+}
+
+#cw-sessions li button {
+  flex: 0 0 auto;
+  min-width: 40px;
+  cursor: pointer;
+}
