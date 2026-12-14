@@ -1,0 +1,81 @@
+/* Layout added around ttyd's terminal: the terminal fills the page, the tool bar sits
+   below it. --cw-viewport-height follows the visible area when a phone keyboard opens. */
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: var(--cw-viewport-height, 100%);
+  background: #000;
+}
+
+#terminal-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  /* ttyd centres the container with auto margins, which shrinks a flex item to its content. */
+  width: 100%;
+  margin: 0;
+}
+
+#cw-bar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: #111;
+  border-top: 1px solid #333;
+  font: 14px system-ui, sans-serif;
+}
+
+#cw-bar button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #666;
+  border-radius: 8px;
+  background: #222;
+  color: #eee;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+#cw-bar button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+#cw-bar button[aria-pressed="true"] {
+  background: #eee;
+  color: #111;
+}
+
+#cw-bar .cw-spacer {
+  flex: 1 1 auto;
+}
+
+body:not(.cw-keys) #cw-bar .cw-key {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #cw-bar {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  #cw-bar button {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 4px 8px;
+  }
+}

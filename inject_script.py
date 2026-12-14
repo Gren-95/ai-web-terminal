@@ -5,20 +5,28 @@ Usage: inject_script.py <ttyd-index.html> <output.html>
 """
 import sys
 
-SCRIPTS = ["common.js", "upload.js", "idle.js"]
+SCRIPTS = ["common.js", "bar.js", "upload.js", "idle.js"]
 SCRIPT_TAGS = "".join('<script src="/_paste/%s"></script>' % name for name in SCRIPTS)
-ANCHOR = "</body>"
+# ttyd's page has no viewport tag, so phones would lay it out at desktop width.
+HEAD_TAGS = (
+    '<meta name="viewport" content="width=device-width, initial-scale=1, '
+    'interactive-widget=resizes-content">'
+    '<link rel="stylesheet" href="/_paste/claude-web.css">'
+)
+BODY_END = "</body>"
+HEAD_END = "</head>"
 
 
 def main():
     source, target = sys.argv[1], sys.argv[2]
     with open(source, encoding="utf-8") as handle:
         page = handle.read()
-    if page.count(ANCHOR) != 1:
-        sys.exit("ttyd page layout changed: expected exactly one </body>")
+    for anchor in (BODY_END, HEAD_END):
+        if page.count(anchor) != 1:
+            sys.exit("ttyd page layout changed: expected exactly one %s" % anchor)
+    page = page.replace(HEAD_END, HEAD_TAGS + HEAD_END).replace(BODY_END, SCRIPT_TAGS + BODY_END)
     with open(target, "w", encoding="utf-8") as handle:
-        handle.write(page.replace(ANCHOR, SCRIPT_TAGS + ANCHOR))
-
+        handle.write(page)
 
 if __name__ == "__main__":
     main()

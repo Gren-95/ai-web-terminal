@@ -1,0 +1,103 @@
+// Tool bar under the terminal. Other scripts add their buttons with claudeWeb.bar.
+// Also holds the key buttons for phones, whose keyboards lack Esc, Tab, Ctrl and arrows.
+(function () {
+  'use strict';
+
+  var KEYS_SETTING = 'claude-web-keys';
+  var KEYS = [
+    { label: 'Esc', name: 'Escape', sequence: '\x1b' },
+    { label: 'Tab', name: 'Tab', sequence: '\t' },
+    { label: '⇧Tab', name: 'Shift Tab', sequence: '\x1b[Z' },
+    { label: '^C', name: 'Control C', sequence: '\x03' },
+    { label: '↑', name: 'Up', sequence: '\x1b[A' },
+    { label: '↓', name: 'Down', sequence: '\x1b[B' },
+    { label: '←', name: 'Left', sequence: '\x1b[D' },
+    { label: '→', name: 'Right', sequence: '\x1b[C' },
+    { label: '⏎', name: 'Enter', sequence: '\r' }
+  ];
+
+  var bar = document.createElement('div');
+  bar.id = 'cw-bar';
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', 'Terminal tools');
+  var spacer = document.createElement('span');
+  spacer.className = 'cw-spacer';
+  bar.appendChild(spacer);
+  document.body.appendChild(bar);
+
+  function refit() {
+    if (window.term && window.term.fit) {
+      window.term.fit();
+    }
+  }
+
+  // Buttons must not take focus from the terminal, or a phone closes its keyboard.
+  function keepTerminalFocus(event) {
+    event.preventDefault();
+  }
+
+  function makeButton(label, name, onClick) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.title = name;
+    button.setAttribute('aria-label', name);
+    button.addEventListener('pointerdown', keepTerminalFocus);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  // Tool buttons go to the right of the spacer, key buttons to the left.
+  function addButton(label, name, onClick) {
+    var button = makeButton(label, name, onClick);
+    bar.appendChild(button);
+    refit();
+    return button;
+  }
+
+  function addKey(key) {
+    var button = makeButton(key.label, key.name, function () {
+      if (window.term) {
+        window.term.input(key.sequence, true);
+      }
+    });
+    button.className = 'cw-key';
+    bar.insertBefore(button, spacer);
+  }
+
+  function areKeysWanted() {
+    var saved = window.localStorage.getItem(KEYS_SETTING);
+    if (saved === 'on' || saved === 'off') {
+      return saved === 'on';
+    }
+    return window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  function showKeys(isShown, toggle) {
+    document.body.classList.toggle('cw-keys', isShown);
+    toggle.setAttribute('aria-pressed', String(isShown));
+    refit();
+  }
+
+  KEYS.forEach(addKey);
+  var keysToggle = addButton('Keys', 'Show or hide the key buttons', function () {
+    var isShown = !document.body.classList.contains('cw-keys');
+    window.localStorage.setItem(KEYS_SETTING, isShown ? 'on' : 'off');
+    showKeys(isShown, keysToggle);
+  });
+  showKeys(areKeysWanted(), keysToggle);
+
+  // Keep the page as tall as the visible area, so the bar stays above a phone keyboard.
+  function followVisibleArea() {
+    var height = window.visualViewport.height;
+    document.documentElement.style.setProperty('--cw-viewport-height', height + 'px');
+    window.scrollTo(0, 0);
+    refit();
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', followVisibleArea);
+  }
+  window.claudeWeb.whenTerminalReady(refit);
+
+  window.claudeWeb.bar = { addButton: addButton };
+})();
