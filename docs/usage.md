@@ -49,6 +49,13 @@ Each directory must be mounted into the container at the same path as on the hos
 read-only mount is enough. The direct link works too:
 `https://claude.example.com/_paste/get?path=/srv/exports/report.pdf`.
 
+### Upload into a folder
+
+In folders listed in `UPLOAD_ROOTS` (default: the uploads directory) the file browser
+shows an Upload here button. Files keep their name, cleaned to letters, digits, `.`, `_`
+and `-`, and are never replaced: a second upload of the same name is refused. These
+directories need a writable mount at the same path as on the host.
+
 ## Notifications
 
 Long tasks should not need a watched tab. Two ways to hear about the end of one:

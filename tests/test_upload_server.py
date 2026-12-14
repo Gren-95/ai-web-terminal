@@ -160,6 +160,12 @@ class ListDirectoryTest(unittest.TestCase):
         self.assertEqual(sizes["b.txt"], 5)
         self.assertIsNone(sizes["alpha"])
 
+    def test_should_say_whether_folder_accepts_uploads(self):
+        self.assertTrue(upload_server.list_directory(self.folder)["canUpload"])
+        self.assertFalse(upload_server.list_directory("")["canUpload"])
+        with mock.patch.object(upload_server, "UPLOAD_ROOTS", [os.path.join(self.root, "elsewhere")]):
+            self.assertFalse(upload_server.list_directory(self.folder)["canUpload"])
+
     def test_should_point_parent_of_root_at_the_directory_list(self):
         self.assertEqual(upload_server.list_directory(self.root)["parent"], "")
 
@@ -281,6 +287,44 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(os.path.dirname(result["path"]), UPLOAD_DIR)
         self.assertRegex(os.path.basename(result["path"]), r"^[A-Za-z0-9._-]+$")
+
+    def test_should_save_into_chosen_folder_under_cleaned_name(self):
+        folder = os.path.join(UPLOAD_DIR, "target")
+        os.makedirs(folder, exist_ok=True)
+        headers = dict(SIGNED_IN, **{"X-File-Name": "my%20report.csv", "X-Target-Dir": folder})
+        status, result = self.upload(b"a,b", headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["path"], os.path.join(os.path.realpath(folder), "my_report.csv"))
+        status, result = self.upload(b"again", headers)
+        self.assertEqual(status, 409)
+        self.assertEqual(result["error"]["code"], "exists")
+        with open(os.path.join(folder, "my_report.csv"), "rb") as handle:
+            self.assertEqual(handle.read(), b"a,b")
+
+    def test_should_refuse_target_folder_outside_upload_roots(self):
+        for folder in ("/etc", WORK_DIR, os.path.join(UPLOAD_DIR, "..", ".."), "relative", ""):
+            headers = dict(SIGNED_IN, **{"X-File-Name": "x.txt", "X-Target-Dir": folder})
+            status, result = self.upload(b"x", headers)
+            self.assertEqual(status, 404, folder)
+        self.assertFalse(os.path.exists("/etc/x.txt"))
+        self.assertFalse(os.path.exists(os.path.join(WORK_DIR, "x.txt")))
+
+    def test_should_refuse_target_folder_reached_through_link_leading_outside(self):
+        outside = os.path.join(WORK_DIR, "outside-upload")
+        os.makedirs(outside, exist_ok=True)
+        link = os.path.join(UPLOAD_DIR, "link-out")
+        os.symlink(outside, link)
+        self.addCleanup(os.unlink, link)
+        status, _ = self.upload(b"x", dict(SIGNED_IN, **{"X-File-Name": "x.txt", "X-Target-Dir": link}))
+        self.assertEqual(status, 404)
+        self.assertEqual(os.listdir(outside), [])
+
+    def test_should_refuse_upload_into_folder_without_usable_name(self):
+        folder = os.path.join(UPLOAD_DIR, "target")
+        os.makedirs(folder, exist_ok=True)
+        status, result = self.upload(b"x", dict(SIGNED_IN, **{"X-File-Name": "%E2%9C%93", "X-Target-Dir": folder}))
+        self.assertEqual(status, 400)
+        self.assertEqual(result["error"]["code"], "bad_name")
 
     def test_should_refuse_upload_without_login_header(self):
         status, result = self.upload(b"hello", {"Origin": ORIGIN})

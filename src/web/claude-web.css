@@ -300,6 +300,7 @@ button.cw-menu-item:hover {
 }
 
 #cw-files input,
+#cw-files .cw-files-action,
 #cw-files form button {
   min-height: 36px;
   padding: 4px 12px;
@@ -313,4 +314,13 @@ button.cw-menu-item:hover {
 #cw-files input:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 1px;
+}
+
+#cw-files .cw-files-action {
+  margin: 0 8px 16px 0;
+  cursor: pointer;
+}
+
+#cw-files .cw-files-action[hidden] {
+  display: none;
 }

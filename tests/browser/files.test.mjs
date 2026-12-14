@@ -74,3 +74,22 @@ test('should upload a pasted image', async () => {
   await page.waitForFunction(() => /File added/.test(document.querySelector('[role=status]')?.textContent || ''));
   await context.close();
 });
+
+test('should offer Upload here only in upload folders and never replace a file', async () => {
+  const { page, context } = await openPage(browser);
+  await openFiles(page);
+  await enter(page, FILES_DIR);
+  assert.equal(await page.locator('#cw-files .cw-files-action', { hasText: 'Upload here' }).isVisible(), false);
+  await enter(page, 'inbox');
+  const uploadHere = page.locator('#cw-files .cw-files-action', { hasText: 'Upload here' });
+  assert.equal(await uploadHere.isVisible(), true);
+  const name = 'picked ' + Date.now() + '.txt';
+  const cleaned = name.replace(' ', '_');
+  for (const expected of [new RegExp('Uploaded'), /already there/]) {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), uploadHere.click()]);
+    await chooser.setFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('into folder') });
+    await page.waitForFunction((source) => new RegExp(source).test(document.querySelector('[role=status]')?.textContent || ''), expected.source);
+  }
+  assert.ok((await rows(page)).includes(cleaned));
+  await context.close();
+});

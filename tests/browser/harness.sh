@@ -33,7 +33,7 @@ up() {
 	docker network create cwt-net >/dev/null
 	docker run -d --name cwt-app --network none --hostname server \
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
-		-e START_SCRIPT=/nonexistent/start.sh \
+		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \
