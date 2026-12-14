@@ -10,6 +10,9 @@ import os
 import re
 import secrets
 import socketserver
+import stat
+import struct
+import sys
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
@@ -33,8 +36,13 @@ CONTENT_TYPES = {
 MAX_BYTES = 500 * 1024 * 1024
 MAX_NAME_LENGTH = 80
 UNSAFE_NAME_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
-KEEP_SECONDS = 7 * 24 * 3600
+KEEP_SECONDS = int(os.environ.get("KEEP_DAYS", "7")) * 24 * 3600
 READ_CHUNK = 1024 * 1024
+POSIX_ACL_XATTR = "system.posix_acl_access"
+NFS4_ACL_XATTR = "system.nfs4_acl_xdr"
+NFS4_ACE_ALLOW = 0
+NFS4_READ_DATA = 0x1
+NFS4_WHO_OWNER = 1
 
 
 def detect_extension(head):
@@ -67,6 +75,42 @@ def build_file_name(raw_name, head):
     if not name:
         return "paste-%s.%s" % (stamp, image_extension or "bin")
     return "paste-%s-%s" % (stamp, name)
+
+
+def nfs4_acl_lets_others_read(raw):
+    """True if a ZFS NFSv4 ACL (XDR form) lets anyone but the owner read.
+
+    Layout: acl flags and entry count, then five 32-bit words per entry:
+    type, flags, is-special-who, access mask, who.
+    """
+    count = struct.unpack(">I", raw[4:8])[0]
+    for index in range(count):
+        ace_type, _, is_special, mask, who = struct.unpack_from(">5I", raw, 8 + index * 20)
+        is_owner = is_special == 1 and who == NFS4_WHO_OWNER
+        if ace_type == NFS4_ACE_ALLOW and mask & NFS4_READ_DATA and not is_owner:
+            return True
+    return False
+
+
+def others_can_read(path):
+    """True if mode bits or an ACL let users other than the owner read path."""
+    if stat.S_IMODE(os.stat(path).st_mode) & 0o077:
+        return True
+    names = os.listxattr(path)
+    if POSIX_ACL_XATTR in names:
+        return True
+    if NFS4_ACL_XATTR in names:
+        return nfs4_acl_lets_others_read(os.getxattr(path, NFS4_ACL_XATTR))
+    return False
+
+
+def warn_if_exposed(path):
+    if others_can_read(path):
+        print("WARNING: %s is readable by users other than its owner (mode bits or an "
+              "inherited ACL). Move UPLOAD_DIR out of any shared dataset or fix its ACL."
+              % path, file=sys.stderr, flush=True)
+        return True
+    return False
 
 
 def prune_old_uploads():
@@ -151,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.join(UPLOAD_DIR, name)
         remaining = length - len(first)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        # Inherited ACLs can widen the mode asked for above; set it again explicitly.
+        os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as out:
             out.write(first)
             while remaining > 0:
@@ -164,16 +210,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_failure(400, "incomplete", "Upload was cut short. Please try again.")
             return
         prune_old_uploads()
+        if not self.server.has_warned_exposed:
+            self.server.has_warned_exposed = warn_if_exposed(path)
         self.send_json(200, {"success": True, "path": path})
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+    has_warned_exposed = False
 
 
 def main():
     if os.path.exists(SOCKET_PATH):
         os.unlink(SOCKET_PATH)
+    warn_if_exposed(UPLOAD_DIR)
     with Server(SOCKET_PATH, Handler) as server:
         os.chmod(SOCKET_PATH, 0o660)
         server.serve_forever()
