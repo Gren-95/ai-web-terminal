@@ -17,6 +17,12 @@ creates it on first use. Names may contain letters, digits and underscores.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with
   `tmux kill-session -t <name>`.
 
+## Copy text
+
+Copy text from the screen, in the menu, shows what is on the terminal screen as plain
+text that can be selected like any other text, with a Copy all button. If text is
+selected in the terminal, that selection is shown instead.
+
 ## Phones
 
 - The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.

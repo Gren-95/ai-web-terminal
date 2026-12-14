@@ -352,3 +352,38 @@ button.cw-menu-item:hover {
   min-width: 40px;
   cursor: pointer;
 }
+
+#cw-copy {
+  width: min(48rem, 94vw);
+}
+
+#cw-copy textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 50vh;
+  margin-bottom: 16px;
+  padding: 8px;
+  border: 1px solid #666;
+  border-radius: 8px;
+  background: #111;
+  color: #eee;
+  font: 13px ui-monospace, Menlo, Consolas, monospace;
+}
+
+.cw-dialog-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cw-dialog-actions button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #666;
+  border-radius: 8px;
+  background: #222;
+  color: #eee;
+  font: inherit;
+  cursor: pointer;
+}

@@ -199,3 +199,24 @@ test('should show session details and send rename and end requests', async () =>
   assert.deepEqual(end.postDataJSON(), { name: 'other' });
   await context.close();
 });
+
+test('should show the screen as selectable text and copy it', async () => {
+  const { page, context } = await openPage(browser);
+  await typeLine(page, 'echo copy-me-$((40+2))');
+  await openMenu(page);
+  await menuEntry(page, 'Copy text').click();
+  await page.waitForSelector('#cw-copy[open] textarea');
+  const shown = await page.locator('#cw-copy textarea').inputValue();
+  assert.match(shown, /copy-me-42/);
+  assert.ok(!shown.endsWith('\n'));
+  await page.evaluate(() => {
+    window.copied = null;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (value) => { window.copied = value; } }, configurable: true });
+  });
+  await page.locator('#cw-copy button', { hasText: 'Copy all' }).click();
+  await page.waitForFunction(() => window.copied !== null);
+  assert.equal(await page.evaluate(() => window.copied), shown);
+  await page.locator('#cw-copy button', { hasText: 'Close' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+  await context.close();
+});

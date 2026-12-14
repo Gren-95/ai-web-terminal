@@ -6,7 +6,7 @@ Usage: inject_script.py <ttyd-index.html> <output.html>
 import sys
 
 SCRIPTS = ["common.js", "icons.js", "bar.js", "menu.js", "upload.js", "sessions.js", "download.js",
-           "display.js", "notify.js", "reconnect.js", "idle.js"]
+           "display.js", "copy.js", "notify.js", "reconnect.js", "idle.js"]
 SCRIPT_TAGS = "".join('<script src="/_paste/%s"></script>' % name for name in SCRIPTS)
 # ttyd's page has no viewport tag, so phones would lay it out at desktop width.
 HEAD_TAGS = (
