@@ -12,6 +12,7 @@
   <a href="https://github.com/Gren-95/claude-web-terminal/releases"><img src="https://img.shields.io/github/v/release/Gren-95/claude-web-terminal" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/ttyd-1.7.7-blue" alt="ttyd 1.7.7">
   <img src="https://img.shields.io/badge/open%20ports-0-brightgreen" alt="No open ports">
+  <a href="https://paypal.me/gren9559"><img src="https://img.shields.io/badge/donate-PayPal-blue" alt="Donate with PayPal"></a>
 </p>
 
 ![The terminal page in a desktop browser, with the tool bar below the terminal](docs/screenshot-desktop.png)
@@ -79,6 +80,10 @@ Full steps, with Caddy, Authelia and nginx examples: [docs/setup.md](docs/setup.
 | [Usage](docs/usage.md) | Sessions, phones, uploads, downloads, notifications |
 | [Operations and development](docs/operations.md) | How it works, health check, updating, tests |
 | [Security policy](.github/SECURITY.md) | How to report a vulnerability |
+
+## Support
+
+If this saves you time, you can [donate with PayPal](https://paypal.me/gren9559).
 
 ## Licence
 

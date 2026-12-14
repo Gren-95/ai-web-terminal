@@ -1,14 +1,16 @@
 // About tab of the menu: what this page is, which version runs, who is signed in, and
-// where to find the source, the documentation and the issue tracker.
+// where to find the source, the documentation, the issue tracker and the donation link.
 (function () {
   'use strict';
 
   var PROJECT_URL = 'https://github.com/Gren-95/claude-web-terminal';
+  var DONATE_URL = 'https://paypal.me/gren9559';
   var LINKS = [
-    { label: 'Source code', path: '' },
-    { label: 'Documentation', path: '/tree/main/docs' },
-    { label: 'Report a problem', path: '/issues' },
-    { label: 'Licence: GPL-3.0', path: '/blob/main/LICENSE' }
+    { label: 'Source code', url: PROJECT_URL },
+    { label: 'Documentation', url: PROJECT_URL + '/tree/main/docs' },
+    { label: 'Report a problem', url: PROJECT_URL + '/issues' },
+    { label: 'Licence: GPL-3.0', url: PROJECT_URL + '/blob/main/LICENSE' },
+    { label: 'Donate', url: DONATE_URL, icon: 'heart' }
   ];
   function addFact(list, name, value) {
     var term = document.createElement('dt');
@@ -47,10 +49,14 @@
     LINKS.forEach(function (link) {
       var item = document.createElement('li');
       var anchor = document.createElement('a');
-      anchor.href = PROJECT_URL + link.path;
+      anchor.href = link.url;
       anchor.target = '_blank';
       anchor.rel = 'noopener noreferrer';
-      anchor.textContent = link.label;
+      if (link.icon) {
+        anchor.appendChild(window.claudeWeb.icon(link.icon));
+        anchor.appendChild(document.createTextNode(' '));
+      }
+      anchor.appendChild(document.createTextNode(link.label));
       item.appendChild(anchor);
       links.appendChild(item);
     });
