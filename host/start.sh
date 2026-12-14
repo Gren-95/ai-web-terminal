@@ -7,7 +7,7 @@
 #        start.sh --list    print "name<TAB>attached clients" for each session
 #
 # The name comes from the page URL (?arg=name), so it is checked before use.
-# Settings: copy start.conf.example to start.conf next to this script.
+# Settings: copy start.conf.example to start.conf next to this script (host/).
 WORKDIR=/root
 SESSION=claude-web
 EXTRA_PATH=/root/.local/bin

@@ -11,7 +11,7 @@ session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in t
 creates it on first use. Names may contain letters, digits and underscores.
 
 - The Sessions button lists the running sessions and opens or creates one.
-- `WORKDIR_<name>` in `start.conf` gives a named session its own working directory.
+- `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with
   `tmux kill-session -t <name>`.

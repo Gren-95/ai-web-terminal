@@ -23,7 +23,7 @@ os.environ.update({
     "IDLE_MINUTES": "25",
     "START_SCRIPT": "/srv/claude-web/start.sh",
 })
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 import upload_server  # noqa: E402  (needs the environment above)
 
 PNG_HEAD = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16

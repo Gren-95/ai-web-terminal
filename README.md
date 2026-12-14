@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/icon-192.png" width="96" height="96" alt="claude-web-terminal icon: a terminal prompt">
+  <img src="src/web/icon-192.png" width="96" height="96" alt="claude-web-terminal icon: a terminal prompt">
 </p>
 
 <h1 align="center">claude-web-terminal</h1>
@@ -60,7 +60,7 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 ## Quick start
 
 1. Clone this repository on the host, for example to `/srv/claude-web`.
-2. Copy `start.conf.example` to `start.conf` and set the working directory.
+2. Copy `host/start.conf.example` to `host/start.conf` and set the working directory.
 3. Build the image: `docker build -t claude-web:latest .`
 4. Start the container from `compose.example.yaml`, with your own paths.
 5. Add a route in your reverse proxy, behind a login.
@@ -75,10 +75,10 @@ Full steps, with Caddy, Authelia and nginx examples: [docs/setup.md](docs/setup.
 | [Hardening](docs/hardening.md) | Checklist, second factor, session lifetime, attach notification |
 | [Usage](docs/usage.md) | Sessions, phones, uploads, downloads, notifications |
 | [Operations and development](docs/operations.md) | How it works, health check, updating, tests |
-| [Security policy](SECURITY.md) | How to report a vulnerability |
+| [Security policy](.github/SECURITY.md) | How to report a vulnerability |
 
 ## Licence
 
 GPL-3.0. See [LICENSE](LICENSE).
 
-Security reports: see [SECURITY.md](SECURITY.md).
+Security reports: see [SECURITY.md](.github/SECURITY.md).

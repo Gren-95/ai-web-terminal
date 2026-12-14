@@ -13,7 +13,7 @@ Install the container and put it behind a reverse proxy with a login.
 ## Setup
 
 1. Clone this repository on the host, for example to `/srv/claude-web`.
-2. Copy `start.conf.example` to `start.conf` and set the working directory.
+2. Copy `host/start.conf.example` to `host/start.conf` and set the working directory.
 3. Create the uploads directory: `mkdir -m 700 uploads`.
 4. Build the image: `docker build -t claude-web:latest .`
 5. Start the container. See `compose.example.yaml` and replace the example paths.
