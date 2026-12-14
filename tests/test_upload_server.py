@@ -1,0 +1,322 @@
+"""Tests for upload_server.py. Run from the repository root: python3 -m unittest discover -s tests"""
+import http.client
+import json
+import os
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+WORK_DIR = tempfile.mkdtemp(prefix="claude-web-test-")
+UPLOAD_DIR = os.path.join(WORK_DIR, "uploads")
+os.mkdir(UPLOAD_DIR, 0o700)
+ORIGIN = "https://claude.example.com"
+os.environ.update({
+    "UPLOAD_DIR": UPLOAD_DIR,
+    "ALLOWED_ORIGIN": ORIGIN,
+    "PASTE_SOCKET": os.path.join(WORK_DIR, "paste.sock"),
+    "IDLE_MINUTES": "25",
+    "START_SCRIPT": "/srv/claude-web/start.sh",
+})
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import upload_server  # noqa: E402  (needs the environment above)
+
+PNG_HEAD = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+SIGNED_IN = {"Remote-User": "tester", "Origin": ORIGIN}
+
+
+class UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__("localhost")
+        self.socket_path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(self.socket_path)
+
+
+class SafeNameTest(unittest.TestCase):
+    def test_should_keep_simple_name(self):
+        self.assertEqual(upload_server.safe_name("report.csv"), "report.csv")
+
+    def test_should_drop_directories_when_name_has_path_traversal(self):
+        self.assertEqual(upload_server.safe_name("../../etc/cron.d/job.sh"), "job.sh")
+
+    def test_should_drop_directories_when_name_uses_backslashes(self):
+        self.assertEqual(upload_server.safe_name("C:\\Users\\me\\notes.txt"), "notes.txt")
+
+    def test_should_decode_percent_encoding_before_cleaning(self):
+        self.assertEqual(upload_server.safe_name("..%2F..%2Fsecret%20file.txt"), "secret_file.txt")
+
+    def test_should_remove_shell_characters(self):
+        cleaned = upload_server.safe_name("$(reboot);`id` && rm -rf x.sh")
+        self.assertRegex(cleaned, r"^[A-Za-z0-9._-]+$")
+        self.assertTrue(cleaned.endswith("x.sh"))
+
+    def test_should_return_empty_when_name_is_only_unicode(self):
+        self.assertEqual(upload_server.safe_name("\u2713\u2713\u2713"), "")
+
+    def test_should_return_empty_when_name_is_empty_or_dots(self):
+        self.assertEqual(upload_server.safe_name(""), "")
+        self.assertEqual(upload_server.safe_name(".."), "")
+
+    def test_should_not_start_with_dot_or_dash(self):
+        self.assertEqual(upload_server.safe_name(".bashrc"), "bashrc")
+        self.assertEqual(upload_server.safe_name("-rf"), "rf")
+
+    def test_should_keep_extension_when_name_is_too_long(self):
+        cleaned = upload_server.safe_name("a" * 300 + ".tar.gz")
+        self.assertLessEqual(len(cleaned), upload_server.MAX_NAME_LENGTH)
+        self.assertTrue(cleaned.endswith(".tar.gz"))
+
+
+class FileNameTest(unittest.TestCase):
+    def test_should_use_image_extension_when_client_sends_no_name(self):
+        self.assertRegex(upload_server.build_file_name("", PNG_HEAD), r"^paste-\d{8}-\d{6}-[0-9a-f]{8}\.png$")
+
+    def test_should_use_bin_extension_when_content_is_unknown_and_unnamed(self):
+        self.assertTrue(upload_server.build_file_name("", b"plain text").endswith(".bin"))
+
+    def test_should_append_cleaned_client_name(self):
+        self.assertTrue(upload_server.build_file_name("my notes.txt", b"x").endswith("-my_notes.txt"))
+
+    def test_should_detect_supported_image_types(self):
+        self.assertEqual(upload_server.detect_extension(PNG_HEAD), "png")
+        self.assertEqual(upload_server.detect_extension(b"\xff\xd8\xff\xe0rest"), "jpg")
+        self.assertEqual(upload_server.detect_extension(b"GIF89a....."), "gif")
+        self.assertEqual(upload_server.detect_extension(b"RIFF\x00\x00\x00\x00WEBPVP8 "), "webp")
+        self.assertIsNone(upload_server.detect_extension(b"<svg>"))
+
+
+class DownloadPathTest(unittest.TestCase):
+    def setUp(self):
+        self.inside = os.path.join(UPLOAD_DIR, "inside.txt")
+        self.outside = os.path.join(WORK_DIR, "outside.txt")
+        for path in (self.inside, self.outside):
+            with open(path, "w") as handle:
+                handle.write("data")
+
+    def test_should_allow_file_inside_root(self):
+        self.assertEqual(upload_server.resolve_download(self.inside), os.path.realpath(self.inside))
+
+    def test_should_refuse_file_outside_root(self):
+        self.assertIsNone(upload_server.resolve_download(self.outside))
+        self.assertIsNone(upload_server.resolve_download("/etc/passwd"))
+
+    def test_should_refuse_traversal_out_of_root(self):
+        self.assertIsNone(upload_server.resolve_download(os.path.join(UPLOAD_DIR, "..", "outside.txt")))
+
+    def test_should_refuse_symlink_pointing_outside_root(self):
+        link = os.path.join(UPLOAD_DIR, "link.txt")
+        os.symlink(self.outside, link)
+        self.addCleanup(os.unlink, link)
+        self.assertIsNone(upload_server.resolve_download(link))
+
+    def test_should_refuse_relative_path_directory_and_empty_path(self):
+        self.assertIsNone(upload_server.resolve_download("inside.txt"))
+        self.assertIsNone(upload_server.resolve_download(UPLOAD_DIR))
+        self.assertIsNone(upload_server.resolve_download(""))
+
+    def test_should_refuse_sibling_directory_sharing_the_root_prefix(self):
+        sibling = UPLOAD_DIR + "-other"
+        os.makedirs(sibling, exist_ok=True)
+        path = os.path.join(sibling, "file.txt")
+        with open(path, "w") as handle:
+            handle.write("data")
+        self.assertIsNone(upload_server.resolve_download(path))
+
+
+class AclTest(unittest.TestCase):
+    @staticmethod
+    def acl(*entries):
+        raw = struct.pack(">II", 0, len(entries))
+        for entry in entries:
+            raw += struct.pack(">5I", *entry)
+        return raw
+
+    def test_should_accept_acl_where_only_owner_reads(self):
+        owner_all = (0, 0, 1, 0x1F01FF, 1)
+        group_no_read = (0, 0, 1, 0x120080, 2)
+        self.assertFalse(upload_server.nfs4_acl_lets_others_read(self.acl(owner_all, group_no_read)))
+
+    def test_should_flag_acl_where_named_user_reads(self):
+        owner_all = (0, 0, 1, 0x1F01FF, 1)
+        named_user = (0, 0, 0, 0x1F01FF, 3000)
+        self.assertTrue(upload_server.nfs4_acl_lets_others_read(self.acl(owner_all, named_user)))
+
+    def test_should_ignore_deny_entries(self):
+        deny_everyone = (1, 0, 1, 0x1, 3)
+        self.assertFalse(upload_server.nfs4_acl_lets_others_read(self.acl(deny_everyone)))
+
+    def test_should_flag_group_readable_mode(self):
+        path = os.path.join(WORK_DIR, "wide.txt")
+        with open(path, "w") as handle:
+            handle.write("x")
+        os.chmod(path, 0o640)
+        self.assertTrue(upload_server.others_can_read(path))
+        os.chmod(path, 0o600)
+        self.assertFalse(upload_server.others_can_read(path))
+
+
+class SessionListTest(unittest.TestCase):
+    def run_with_output(self, output):
+        finished = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished) as run:
+            sessions = upload_server.list_sessions()
+        return sessions, run
+
+    def test_should_parse_default_and_named_sessions(self):
+        sessions, run = self.run_with_output("\t1\nblog\t0\nwork_2\t3\n")
+        self.assertEqual(sessions, [{"name": "", "attached": 1}, {"name": "blog", "attached": 0},
+                                    {"name": "work_2", "attached": 3}])
+        self.assertEqual(run.call_args[0][0][-2:], ["/srv/claude-web/start.sh", "--list"])
+
+    def test_should_skip_lines_with_unexpected_names_or_counts(self):
+        sessions, _ = self.run_with_output("bad name\t1\n<script>\t0\nok\tmany\nfine\t2\n")
+        self.assertEqual(sessions, [{"name": "fine", "attached": 2}])
+
+    def test_should_return_empty_list_when_no_sessions(self):
+        sessions, _ = self.run_with_output("")
+        self.assertEqual(sessions, [])
+
+
+class HttpTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = upload_server.Server(upload_server.SOCKET_PATH, upload_server.Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def request(self, method, path, body=None, headers=None):
+        connection = UnixConnection(upload_server.SOCKET_PATH)
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        data = response.read()
+        connection.close()
+        return response, data
+
+    def upload(self, body, headers):
+        response, data = self.request("POST", "/_paste/upload", body=body, headers=headers)
+        return response.status, json.loads(data)
+
+    def test_should_save_file_and_return_path_when_request_is_valid(self):
+        status, result = self.upload(b"hello", dict(SIGNED_IN, **{"X-File-Name": "note.txt"}))
+        self.assertEqual(status, 200)
+        self.assertTrue(result["success"])
+        self.assertEqual(os.path.dirname(result["path"]), UPLOAD_DIR)
+        self.assertTrue(result["path"].endswith("-note.txt"))
+        with open(result["path"], "rb") as handle:
+            self.assertEqual(handle.read(), b"hello")
+        self.assertEqual(os.stat(result["path"]).st_mode & 0o777, 0o600)
+
+    def test_should_keep_file_inside_upload_dir_when_name_is_hostile(self):
+        status, result = self.upload(b"x", dict(SIGNED_IN, **{"X-File-Name": "..%2F..%2F$(reboot).sh"}))
+        self.assertEqual(status, 200)
+        self.assertEqual(os.path.dirname(result["path"]), UPLOAD_DIR)
+        self.assertRegex(os.path.basename(result["path"]), r"^[A-Za-z0-9._-]+$")
+
+    def test_should_refuse_upload_without_login_header(self):
+        status, result = self.upload(b"hello", {"Origin": ORIGIN})
+        self.assertEqual(status, 401)
+        self.assertEqual(result["error"]["code"], "unauthorized")
+
+    def test_should_refuse_upload_from_other_origin(self):
+        status, result = self.upload(b"hello", {"Remote-User": "tester", "Origin": "https://evil.example"})
+        self.assertEqual(status, 403)
+        self.assertEqual(result["error"]["code"], "bad_origin")
+
+    def test_should_refuse_upload_without_origin(self):
+        status, _ = self.upload(b"hello", {"Remote-User": "tester"})
+        self.assertEqual(status, 403)
+
+    def test_should_refuse_empty_upload(self):
+        status, result = self.upload(b"", SIGNED_IN)
+        self.assertEqual(status, 413)
+        self.assertEqual(result["error"]["code"], "too_large")
+
+    def test_should_refuse_upload_over_size_limit(self):
+        with mock.patch.object(upload_server, "MAX_BYTES", 10):
+            status, result = self.upload(b"x" * 11, SIGNED_IN)
+        self.assertEqual(status, 413)
+        self.assertEqual(result["error"]["code"], "too_large")
+
+    def test_should_accept_upload_at_size_limit(self):
+        with mock.patch.object(upload_server, "MAX_BYTES", 10):
+            status, _ = self.upload(b"x" * 10, SIGNED_IN)
+        self.assertEqual(status, 200)
+
+    def test_should_remove_old_uploads_after_new_upload(self):
+        old = os.path.join(UPLOAD_DIR, "paste-old.txt")
+        unrelated = os.path.join(UPLOAD_DIR, "keep-me.txt")
+        long_ago = time.time() - upload_server.KEEP_SECONDS - 60
+        for path in (old, unrelated):
+            with open(path, "w") as handle:
+                handle.write("x")
+            os.utime(path, (long_ago, long_ago))
+        self.upload(b"new", SIGNED_IN)
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(os.path.exists(unrelated))
+
+    def test_should_return_page_config(self):
+        response, data = self.request("GET", "/_paste/config.json")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(json.loads(data), {"idleMinutes": 25, "hasSessions": True})
+
+    def test_should_serve_known_static_file(self):
+        response, data = self.request("GET", "/_paste/common.js")
+        self.assertEqual(response.status, 200)
+        self.assertIn("javascript", response.getheader("Content-Type"))
+        self.assertIn(b"claudeWeb", data)
+
+    def test_should_refuse_static_paths_outside_web_dir(self):
+        for path in ("/_paste/../upload_server.py", "/_paste/..%2Fupload_server.py",
+                     "/_paste/sub/common.js", "/_paste/.hidden.js", "/_paste/nope.js", "/other"):
+            response, _ = self.request("GET", path)
+            self.assertEqual(response.status, 404, path)
+
+    def test_should_download_allowed_file_as_attachment(self):
+        path = os.path.join(UPLOAD_DIR, "export.csv")
+        with open(path, "w") as handle:
+            handle.write("a,b\n")
+        response, data = self.request("GET", "/_paste/get?path=" + path, headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(data, b"a,b\n")
+        self.assertEqual(response.getheader("Content-Disposition"), 'attachment; filename="export.csv"')
+        self.assertEqual(response.getheader("Cache-Control"), "no-store")
+
+    def test_should_refuse_download_without_login_header(self):
+        response, _ = self.request("GET", "/_paste/get?path=" + os.path.join(UPLOAD_DIR, "export.csv"))
+        self.assertEqual(response.status, 401)
+
+    def test_should_refuse_download_outside_roots(self):
+        response, _ = self.request("GET", "/_paste/get?path=/etc/passwd", headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 404)
+
+    def test_should_answer_head_for_download_without_body(self):
+        path = os.path.join(UPLOAD_DIR, "head.txt")
+        with open(path, "w") as handle:
+            handle.write("12345")
+        response, data = self.request("HEAD", "/_paste/get?path=" + path, headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("Content-Length"), "5")
+        self.assertEqual(data, b"")
+
+    def test_should_report_error_when_session_list_fails(self):
+        with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):
+            response, data = self.request("GET", "/_paste/sessions.json")
+        self.assertEqual(response.status, 500)
+        self.assertEqual(json.loads(data)["error"]["code"], "list_failed")
+
+
+if __name__ == "__main__":
+    unittest.main()

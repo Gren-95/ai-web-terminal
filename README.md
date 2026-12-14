@@ -52,6 +52,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `upload_server.py` | Saves uploaded files and returns the path |
 | `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `web/` |
+| `tests/` | Tests for `upload_server.py` |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 
 ## Requirements
@@ -279,3 +280,18 @@ Rebuild the image and recreate the container. The tmux session is not affected.
 The page scripts are tied to the ttyd version, which the Dockerfile pins
 (`TTYD_VERSION`). If a new ttyd changes its page layout or stops exposing the terminal
 object, the build stops with an error instead of producing a broken page.
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests    # upload server tests
+for f in web/*.js; do node --check "$f"; done
+docker build -t claude-web:latest .
+```
+
+The tests need only the Python standard library. CI runs them, the syntax checks and the
+image build on every push and pull request.
+
+## Licence
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).
