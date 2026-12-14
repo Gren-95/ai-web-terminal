@@ -1,4 +1,5 @@
-// Font size buttons and an optional screen wake lock. Both are remembered per browser.
+// Display settings in the menu: text size, key buttons on or off, and an optional screen
+// wake lock. All are remembered per browser.
 (function () {
   'use strict';
 
@@ -6,6 +7,7 @@
   var WAKE_SETTING = 'claude-web-wake-lock';
   var MIN_FONT = 8;
   var MAX_FONT = 32;
+  var menu = window.claudeWeb.menu;
   var bar = window.claudeWeb.bar;
   var wakeLock = null;
 
@@ -16,17 +18,20 @@
     window.localStorage.setItem(FONT_SETTING, String(clamped));
   }
 
+  menu.addStepper('Text size', 'Smaller text', 'Larger text', function (step) {
+    if (window.term) {
+      setFontSize(window.term, window.term.options.fontSize + step);
+    }
+  });
   window.claudeWeb.whenTerminalReady(function (term) {
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
       setFontSize(term, saved);
     }
-    bar.addButton('A−', 'Smaller text', function () {
-      setFontSize(term, term.options.fontSize - 1);
-    });
-    bar.addButton('A+', 'Larger text', function () {
-      setFontSize(term, term.options.fontSize + 1);
-    });
+  });
+
+  menu.addToggle('Key buttons (Esc, Tab, arrows)', bar.areKeysShown(), function (isOn) {
+    bar.setKeysShown(isOn);
   });
 
   if (!('wakeLock' in navigator)) {
@@ -49,17 +54,15 @@
   }
 
   var isWanted = window.localStorage.getItem(WAKE_SETTING) === 'on';
-  var toggle = bar.addButton('Awake', 'Keep the screen on', function () {
-    isWanted = !isWanted;
-    window.localStorage.setItem(WAKE_SETTING, isWanted ? 'on' : 'off');
-    toggle.setAttribute('aria-pressed', String(isWanted));
-    if (isWanted) {
+  menu.addToggle('Keep the screen on', isWanted, function (isOn) {
+    isWanted = isOn;
+    window.localStorage.setItem(WAKE_SETTING, isOn ? 'on' : 'off');
+    if (isOn) {
       acquire();
     } else {
       release();
     }
   });
-  toggle.setAttribute('aria-pressed', String(isWanted));
   if (isWanted) {
     acquire();
   }

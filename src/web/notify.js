@@ -1,5 +1,5 @@
 // Tell the user when the terminal rings its bell while the tab is in the background:
-// a mark in the tab title, and a browser notification if the Notify button is on.
+// a mark in the tab title, and a browser notification if that is turned on in the menu.
 // Claude Code rings the bell when it finishes or needs input, if set up to (see README).
 (function () {
   'use strict';
@@ -52,18 +52,12 @@
   if (!hasNotifications) {
     return;
   }
-  var toggle = window.claudeWeb.bar.addButton('Notify', 'Notify me when the terminal rings its bell', async function () {
-    if (isWanted) {
-      isWanted = false;
-    } else {
-      var permission = await Notification.requestPermission();
-      isWanted = permission === 'granted';
-      if (!isWanted) {
-        window.claudeWeb.showNotice('Notifications are blocked for this site in the browser settings.', true);
-      }
+  window.claudeWeb.menu.addToggle('Notify me on the terminal bell', isWanted, async function (isOn) {
+    isWanted = isOn && (await Notification.requestPermission()) === 'granted';
+    if (isOn && !isWanted) {
+      window.claudeWeb.showNotice('Notifications are blocked for this site in the browser settings.', true);
     }
     window.localStorage.setItem(SETTING, isWanted ? 'on' : 'off');
-    toggle.setAttribute('aria-pressed', String(isWanted));
+    return isWanted;
   });
-  toggle.setAttribute('aria-pressed', String(isWanted));
 })();

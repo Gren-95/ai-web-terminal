@@ -10,7 +10,7 @@ Every tab attaches to a tmux session on the host. Without an argument that is th
 session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in tmux, and
 creates it on first use. Names may contain letters, digits and underscores.
 
-- The Sessions button lists the running sessions and opens or creates one.
+- Sessions in the menu lists the running sessions and opens or creates one.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with
@@ -18,9 +18,9 @@ creates it on first use. Names may contain letters, digits and underscores.
 
 ## Phones
 
-- The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices. The
-  Keys button hides or shows them.
-- A− and A+ change the text size. Awake keeps the screen on, where the browser allows it.
+- The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.
+- The Menu button holds the settings: text size, key buttons on or off, keep the screen
+  on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 
@@ -37,7 +37,7 @@ creates it on first use. Names may contain letters, digits and underscores.
 
 ## Downloads
 
-The Get button asks for a path on the server and downloads that file. Only files inside
+Get a file from the server, in the menu, asks for a path on the server and downloads that file. Only files inside
 the directories in `DOWNLOAD_ROOTS` are served (default: the uploads directory). Symlinks
 are resolved first, so a link that points outside is refused.
 
@@ -50,7 +50,7 @@ Claude to copy or write a file into one of them, then fetch it. The direct link 
 Long tasks should not need a watched tab. Two ways to hear about the end of one:
 
 **In the browser.** When the terminal rings its bell while the tab is in the background,
-the tab title gets a dot. Turn on the Notify button to also get a browser notification.
+the tab title gets a dot. Turn on Notify me on the terminal bell in the menu to also get a browser notification.
 Claude Code rings the bell when it finishes or needs input once its notification channel
 is set to the terminal bell (`/config` in Claude Code, Notifications).
 

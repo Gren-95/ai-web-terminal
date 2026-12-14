@@ -87,7 +87,7 @@ body:not(.cw-keys) #cw-bar .cw-key {
   }
 }
 
-#cw-sessions {
+dialog.cw-dialog {
   min-width: min(20rem, 90vw);
   padding: 16px;
   border: 1px solid #666;
@@ -97,11 +97,11 @@ body:not(.cw-keys) #cw-bar .cw-key {
   font: 15px system-ui, sans-serif;
 }
 
-#cw-sessions::backdrop {
+dialog.cw-dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
 }
 
-#cw-sessions h2 {
+dialog.cw-dialog h2 {
   margin: 0 0 8px;
   font-size: 17px;
 }
@@ -145,7 +145,9 @@ body:not(.cw-keys) #cw-bar .cw-key {
 }
 
 #cw-sessions input,
-#cw-sessions button {
+#cw-sessions button,
+.cw-menu-close,
+.cw-menu-stepper button {
   min-height: 36px;
   padding: 4px 12px;
   border: 1px solid #666;
@@ -156,7 +158,58 @@ body:not(.cw-keys) #cw-bar .cw-key {
 }
 
 #cw-sessions input:focus-visible,
-#cw-sessions button:focus-visible {
+#cw-sessions button:focus-visible,
+.cw-dialog button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 1px;
+}
+
+.cw-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.cw-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #eee;
+  font: inherit;
+  text-align: left;
+}
+
+button.cw-menu-item {
+  cursor: pointer;
+}
+
+button.cw-menu-item:hover {
+  background: #333;
+}
+
+.cw-menu-label {
+  flex: 1 1 auto;
+}
+
+.cw-menu-state {
+  min-width: 2.5em;
+  padding: 2px 8px;
+  border: 1px solid #666;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.cw-menu-item[aria-checked="true"] .cw-menu-state {
+  background: #eee;
+  color: #111;
+}
+
+.cw-menu-stepper button {
+  min-width: 44px;
 }

@@ -21,9 +21,9 @@ Each browser tab attaches to a tmux session on the **host**, running `claude` as
 Close the tab and the session keeps going. Open it again, on any device, and you are back
 where you left off.
 
-| Sessions | Phone |
+| Menu | Phone |
 |---|---|
-| ![Session picker dialog listing three sessions](docs/screenshot-sessions.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+| ![Menu dialog with sessions, file download, text size, key buttons and notification settings](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
 
 The screenshots show a plain shell in a test container. On a real install the terminal
 runs Claude Code.
@@ -43,17 +43,17 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - No TCP port. ttyd and the upload endpoint listen on unix sockets that only the reverse
   proxy can read.
 - Several sessions: `/?arg=name` opens its own tmux session, each with its own working
-  directory if you set one. The Sessions button lists and creates them.
+  directory if you set one. The menu lists and creates them.
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
-- Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones. Shown on
-  touch devices, switched with the Keys button.
-- Text size buttons and an optional screen wake lock (Awake), remembered per browser.
+- Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones, and a
+  Menu for everything else.
+- Text size and an optional screen wake lock, remembered per browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.
 - Reconnects by itself after a container restart, a network change or phone sleep.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
-- Download a file from the server with the Get button, from directories you allow.
+- Download a file from the server, from directories you allow.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.
 
