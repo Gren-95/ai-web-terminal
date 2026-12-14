@@ -13,8 +13,9 @@
       notice.setAttribute('role', 'status');
       notice.style.cssText = 'position:fixed;top:12px;right:12px;z-index:1000;padding:8px 12px;' +
         'border-radius:8px;font:14px system-ui,sans-serif;color:#fff;max-width:80vw';
-      document.body.appendChild(notice);
     }
+    // An open dialog covers the rest of the page, so the notice goes inside it.
+    (document.querySelector('dialog[open]') || document.body).appendChild(notice);
     notice.textContent = text;
     notice.style.background = isError ? '#b3261e' : '#2f6f4f';
     notice.style.display = 'block';

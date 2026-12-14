@@ -1,5 +1,5 @@
-// Session picker: lists the running tmux sessions, opens or creates one, and can rename
-// or end them.
+// Sessions tab of the menu: lists the running tmux sessions, opens or creates one, and
+// can rename or end them.
 // A session is chosen by the page URL: /?arg=name (no arg = the default session).
 (function () {
   'use strict';
@@ -7,7 +7,6 @@
   var NAME_PATTERN = '[A-Za-z0-9_]{1,32}';
   var DEFAULT_LABEL = 'default';
   var currentName = new URLSearchParams(window.location.search).get('arg') || '';
-  var dialog = null;
   var list = null;
 
   function sessionUrl(name) {
@@ -112,15 +111,9 @@
     }
   }
 
-  function buildDialog() {
-    dialog = document.createElement('dialog');
-    dialog.id = 'cw-sessions';
-    dialog.className = 'cw-dialog';
-    dialog.setAttribute('aria-labelledby', 'cw-sessions-title');
-
-    var title = document.createElement('h2');
-    title.id = 'cw-sessions-title';
-    title.textContent = 'Sessions';
+  function buildPanel(panel) {
+    var content = document.createElement('div');
+    content.id = 'cw-sessions';
     list = document.createElement('ul');
 
     var form = document.createElement('form');
@@ -138,40 +131,24 @@
     open.type = 'submit';
     open.appendChild(window.claudeWeb.icon('sessions'));
     open.appendChild(document.createTextNode(' Open'));
-    var close = document.createElement('button');
-    close.type = 'button';
-    close.appendChild(window.claudeWeb.icon('close'));
-    close.appendChild(document.createTextNode(' Close'));
-    close.addEventListener('click', function () { dialog.close(); });
     form.appendChild(label);
     form.appendChild(open);
-    form.appendChild(close);
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       window.location.assign(sessionUrl(input.value));
     });
 
-    dialog.appendChild(title);
-    dialog.appendChild(list);
-    dialog.appendChild(form);
-    dialog.addEventListener('close', function () {
-      if (window.term) {
-        window.term.focus();
-      }
-    });
-    document.body.appendChild(dialog);
+    content.appendChild(list);
+    content.appendChild(form);
+    panel.appendChild(content);
   }
 
   window.claudeWeb.config.then(function (config) {
     if (!config.hasSessions) {
       return;
     }
-    window.claudeWeb.menu.addAction('Sessions', 'sessions', function () {
-      if (!dialog) {
-        buildDialog();
-      }
-      refresh();
-      dialog.showModal();
-    });
+    buildPanel(window.claudeWeb.menu.addTab({
+      id: 'sessions', label: 'Sessions', icon: 'sessions', order: 1, onShow: refresh
+    }));
   });
 })();

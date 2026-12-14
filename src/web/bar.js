@@ -166,6 +166,14 @@
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', queueFollow);
     window.visualViewport.addEventListener('scroll', queueFollow);
+    // The visible area can also change while nobody tells us: a tab coming back from the
+    // background, a rotated phone, a reconnect. Measure again on each of those, so the
+    // bar is never left below the screen.
+    ['resize', 'orientationchange', 'pageshow', 'focus'].forEach(function (name) {
+      window.addEventListener(name, queueFollow);
+    });
+    document.addEventListener('visibilitychange', queueFollow);
+    window.claudeWebSocket.onOpen(queueFollow);
     queueFollow();
   }
   window.claudeWeb.whenTerminalReady(refit);

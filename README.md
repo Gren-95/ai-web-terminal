@@ -23,7 +23,7 @@ where you left off.
 
 | Menu | Phone |
 |---|---|
-| ![Menu dialog with sessions, file download, text size, key buttons and notification settings](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+| ![Menu dialog with tabs for settings, sessions, files, copy and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
 
 The screenshots show a plain shell in a test container. On a real install the terminal
 runs Claude Code.
@@ -47,8 +47,8 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
-- Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones, and a
-  Menu for everything else.
+- Tool bar with Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter buttons for phones, and a
+  tabbed Menu for everything else, full screen on phones.
 - Text size, font, light or dark theme and an optional screen wake lock, remembered per
   browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.

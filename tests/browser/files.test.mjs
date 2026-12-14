@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { FILES_DIR, menuEntry, notice, openBrowser, openMenu, openPage } from './helpers.mjs';
+import { FILES_DIR, notice, openBrowser, openPage, openTab } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
 after(async () => { await browser.close(); });
 
 async function openFiles(page) {
-  await openMenu(page);
-  await menuEntry(page, 'Get a file').click();
-  await page.waitForSelector('#cw-files[open] li button');
+  await openTab(page, 'Files');
+  await page.waitForSelector('#cw-files li button');
 }
 
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#cw-files li .cw-files-name')].map((e) => e.textContent));

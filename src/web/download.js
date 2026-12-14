@@ -1,4 +1,4 @@
-// File browser: walk the folders the server allows (DOWNLOAD_ROOTS), click a file to
+// Files tab of the menu, a file browser: walk the folders the server allows (DOWNLOAD_ROOTS), click a file to
 // download it, or type a path. In folders the server allows (UPLOAD_ROOTS) it can also
 // upload. The server checks every path again.
 (function () {
@@ -8,7 +8,6 @@
   var icon = window.claudeWeb.icon;
   var UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
   var UNREACHABLE = 'Could not reach the server. Reload the page and try again.';
-  var dialog = null;
   var list = null;
   var pathLine = null;
   var pathInput = null;
@@ -141,15 +140,9 @@
     open(folder);
   }
 
-  function buildDialog() {
-    dialog = document.createElement('dialog');
-    dialog.id = 'cw-files';
-    dialog.className = 'cw-dialog';
-    dialog.setAttribute('aria-labelledby', 'cw-files-title');
-
-    var title = document.createElement('h2');
-    title.id = 'cw-files-title';
-    title.textContent = 'Get a file';
+  function buildPanel(panel) {
+    var content = document.createElement('div');
+    content.id = 'cw-files';
     pathLine = document.createElement('p');
     pathLine.className = 'cw-files-path';
     pathLine.setAttribute('aria-live', 'polite');
@@ -169,14 +162,8 @@
     get.type = 'submit';
     get.appendChild(icon('download'));
     get.appendChild(document.createTextNode(' Get'));
-    var close = document.createElement('button');
-    close.type = 'button';
-    close.appendChild(icon('close'));
-    close.appendChild(document.createTextNode(' Close'));
-    close.addEventListener('click', function () { dialog.close(); });
     form.appendChild(label);
     form.appendChild(get);
-    form.appendChild(close);
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       download(pathInput.value.trim());
@@ -198,10 +185,9 @@
     uploadHere.appendChild(document.createTextNode(' Upload here'));
     uploadHere.addEventListener('click', function () { uploadInput.click(); });
 
-    dialog.appendChild(title);
-    dialog.appendChild(pathLine);
-    dialog.appendChild(list);
-    dialog.appendChild(uploadInput);
+    content.appendChild(pathLine);
+    content.appendChild(list);
+    content.appendChild(uploadInput);
     zipFolder = document.createElement('button');
     zipFolder.type = 'button';
     zipFolder.className = 'cw-files-action';
@@ -210,22 +196,19 @@
     zipFolder.appendChild(document.createTextNode(' Download folder as zip'));
     zipFolder.addEventListener('click', function () { download(currentPath, 'zip'); });
 
-    dialog.appendChild(uploadHere);
-    dialog.appendChild(zipFolder);
-    dialog.appendChild(form);
-    dialog.addEventListener('close', function () {
-      if (window.term) {
-        window.term.focus();
-      }
-    });
-    document.body.appendChild(dialog);
+    content.appendChild(uploadHere);
+    content.appendChild(zipFolder);
+    content.appendChild(form);
+    panel.appendChild(content);
   }
 
-  window.claudeWeb.menu.addAction('Get a file from the server', 'download', function () {
-    if (!dialog) {
-      buildDialog();
+  var hasListing = false;
+  buildPanel(window.claudeWeb.menu.addTab({
+    id: 'files', label: 'Files', icon: 'folder', order: 2,
+    // Start at the download directories the first time; afterwards stay where the user was.
+    onShow: function () {
+      open(hasListing ? currentPath : '');
+      hasListing = true;
     }
-    open('');
-    dialog.showModal();
-  });
+  }));
 })();

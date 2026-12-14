@@ -31,8 +31,12 @@ gives the reason. If ttyd listens on another socket path, set `TTYD_SOCKET` to m
 
 ## Version
 
-`src/version.txt` holds the version shown under About in the menu. Raise it with each
+`src/version.txt` holds the version shown on the About tab of the menu. Raise it with each
 release.
+
+If the page scripts cannot be fetched when the page loads (the upload endpoint is still
+starting), the page has no tool bar. A small inline check notices that and loads the page
+again, up to five times.
 
 ## Updating
 
