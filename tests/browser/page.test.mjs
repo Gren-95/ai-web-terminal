@@ -296,3 +296,35 @@ test('should scroll the menu list on a small screen and keep Close in view', asy
   assert.equal(await page.locator('#cw-about li a').last().isVisible(), true);
   await context.close();
 });
+
+test('should lay the menu out in two columns on a phone and highlight switched-on entries', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await openMenu(page);
+  const columns = await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).gridTemplateColumns.split(' ').length);
+  assert.equal(columns, 2);
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('#cw-menu button.cw-menu-item')].slice(0, 2).map((e) => e.getBoundingClientRect().toJSON()));
+  assert.equal(Math.round(tiles[0].top), Math.round(tiles[1].top));
+  assert.ok(tiles[1].left > tiles[0].right - 1);
+  const wide = await page.evaluate(() => {
+    const list = document.querySelector('#cw-menu .cw-menu-list').getBoundingClientRect().width;
+    return [...document.querySelectorAll('#cw-menu .cw-menu-stepper, #cw-menu label.cw-menu-item, #cw-menu .cw-menu-section')].map((e) => e.getBoundingClientRect().width / list);
+  });
+  assert.equal(wide.length, 3);
+  assert.ok(wide.every((share) => share > 0.95), JSON.stringify(wide));
+  const background = (text) => menuEntry(page, text).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const on = await background('Key buttons');
+  const off = await background('Light theme');
+  assert.equal(await menuEntry(page, 'Key buttons').getAttribute('aria-checked'), 'true');
+  assert.notEqual(on, off);
+  await menuEntry(page, 'Key buttons').click();
+  assert.equal(await background('Key buttons'), off);
+  assert.equal(await menuEntry(page, 'Key buttons').locator('.cw-menu-state').textContent(), 'Off');
+  await context.close();
+});
+
+test('should keep the menu a single column on desktop', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).display), 'flex');
+  await context.close();
+});
