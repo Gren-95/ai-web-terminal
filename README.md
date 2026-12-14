@@ -21,6 +21,8 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Persistent tmux session in its own systemd scope. It survives container restarts.
 - No TCP port. ttyd and the upload endpoint listen on unix sockets that only the reverse
   proxy can read.
+- Several sessions: `/?arg=name` opens its own tmux session, each with its own working
+  directory if you set one. The Sessions button lists and creates them.
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
@@ -44,7 +46,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `upload_server.py` | Saves uploaded files and returns the path |
-| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `web/` |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 

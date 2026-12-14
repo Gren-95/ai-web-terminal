@@ -20,6 +20,8 @@ services:
       IDLE_MINUTES: "30"
       # Days an uploaded file is kept.
       KEEP_DAYS: "7"
+      # Path of start.sh on the host; lets the page list the running sessions.
+      START_SCRIPT: /srv/claude-web/start.sh
     volumes:
       - /srv/proxy-sockets:/sock
       # Same path inside and outside, so the path typed into the terminal is valid on the host.
@@ -27,6 +29,8 @@ services:
     command:
       - ttyd
       - -W
+      # Passes ?arg=name from the URL to start.sh as the session name.
+      - -a
       - -O
       - -H
       - Remote-User

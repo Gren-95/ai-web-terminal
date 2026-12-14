@@ -79,3 +79,77 @@ body:not(.cw-keys) #cw-bar .cw-key {
     padding: 4px 8px;
   }
 }
+
+#cw-sessions {
+  min-width: min(20rem, 90vw);
+  padding: 16px;
+  border: 1px solid #666;
+  border-radius: 12px;
+  background: #1a1a1a;
+  color: #eee;
+  font: 15px system-ui, sans-serif;
+}
+
+#cw-sessions::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#cw-sessions h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+#cw-sessions ul {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+#cw-sessions li a {
+  display: block;
+  padding: 8px;
+  border-radius: 8px;
+  color: #eee;
+  text-decoration: none;
+}
+
+#cw-sessions li a:hover,
+#cw-sessions li a:focus-visible {
+  background: #333;
+  outline: none;
+}
+
+#cw-sessions li a[aria-current="page"] {
+  font-weight: 600;
+}
+
+#cw-sessions form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+#cw-sessions label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 10rem;
+}
+
+#cw-sessions input,
+#cw-sessions button {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #666;
+  border-radius: 8px;
+  background: #222;
+  color: #eee;
+  font: inherit;
+}
+
+#cw-sessions input:focus-visible,
+#cw-sessions button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}

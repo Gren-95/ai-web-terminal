@@ -4,7 +4,11 @@
 WORKDIR=/root
 
 # tmux session name. Attach from SSH with: tmux attach -t claude-web
+# Extra sessions opened from the page (?arg=name) are called claude-web-name.
 SESSION=claude-web
+
+# Optional working directory for a named session: WORKDIR_<name>.
+# WORKDIR_blog=/srv/blog
 
 # Where the claude binary lives on the host, added to PATH.
 EXTRA_PATH=/root/.local/bin
