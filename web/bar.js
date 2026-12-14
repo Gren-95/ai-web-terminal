@@ -87,15 +87,35 @@
   });
   showKeys(areKeysWanted(), keysToggle);
 
-  // Keep the page as tall as the visible area, so the bar stays above a phone keyboard.
+  // Pin the page to the visible area, so the terminal and the bar stay above a phone
+  // keyboard. Android shrinks the page itself; iOS keeps the page and moves the visible
+  // area inside it, so both its height and its position are followed.
+  var isFollowQueued = false;
+
   function followVisibleArea() {
-    var height = window.visualViewport.height;
-    document.documentElement.style.setProperty('--cw-viewport-height', height + 'px');
-    window.scrollTo(0, 0);
+    var viewport = window.visualViewport;
+    var root = document.documentElement;
+    isFollowQueued = false;
+    root.style.setProperty('--cw-viewport-height', viewport.height + 'px');
+    root.style.setProperty('--cw-viewport-top', viewport.offsetTop + 'px');
     refit();
+    if (window.term) {
+      // Fewer rows fit now; keep the line being typed in view.
+      window.term.scrollToBottom();
+    }
   }
+
+  function queueFollow() {
+    if (!isFollowQueued) {
+      isFollowQueued = true;
+      window.requestAnimationFrame(followVisibleArea);
+    }
+  }
+
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', followVisibleArea);
+    window.visualViewport.addEventListener('resize', queueFollow);
+    window.visualViewport.addEventListener('scroll', queueFollow);
+    queueFollow();
   }
   window.claudeWeb.whenTerminalReady(refit);
 
