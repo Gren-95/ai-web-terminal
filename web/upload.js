@@ -1,7 +1,7 @@
 // File upload for the claude-web terminal. A pasted, dropped or picked file is uploaded
 // to the server and its saved path is typed into the terminal. Claude Code attaches an
 // image path as an image and can read any other file from its path.
-// Loaded by the patched ttyd page (see inject_script.py), after common.js.
+// Loaded by the patched ttyd page (see inject_script.py), after common.js and bar.js.
 (function () {
   'use strict';
 
@@ -83,31 +83,17 @@
     });
   });
 
-  // Button for phones, where pasting a file into a terminal is rarely possible.
-  function addPickerButton() {
-    var input = document.createElement('input');
-    input.type = 'file';
-    input.multiple = true;
-    input.style.display = 'none';
-    input.addEventListener('change', function () {
-      uploadAll(Array.prototype.slice.call(input.files));
-      input.value = '';
-    });
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = 'File';
-    button.title = 'Upload a file or image (or paste one with Ctrl+V)';
-    button.setAttribute('aria-label', 'Upload a file');
-    button.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:1000;padding:8px 14px;' +
-      'border:1px solid #888;border-radius:8px;background:#222;color:#eee;' +
-      'font:14px system-ui,sans-serif;opacity:0.75;cursor:pointer';
-    button.addEventListener('click', function () { input.click(); });
-    document.body.appendChild(input);
-    document.body.appendChild(button);
-  }
-  if (document.body) {
-    addPickerButton();
-  } else {
-    document.addEventListener('DOMContentLoaded', addPickerButton);
-  }
+  // Picker button, for phones and for files that are not in the clipboard.
+  var input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.style.display = 'none';
+  input.addEventListener('change', function () {
+    uploadAll(Array.prototype.slice.call(input.files));
+    input.value = '';
+  });
+  document.body.appendChild(input);
+  window.claudeWeb.bar.addButton('File', 'Upload a file or image (or paste one with Ctrl+V)', function () {
+    input.click();
+  });
 })();

@@ -24,6 +24,8 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
+- Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones. Shown on
+  touch devices, switched with the Keys button.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.
 
@@ -40,7 +42,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `upload_server.py` | Saves uploaded files and returns the path |
-| `web/` | Browser side: shared helpers, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `web/` | Browser side: shared helpers, tool bar and phone keys, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 
 ## Requirements
