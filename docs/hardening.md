@@ -1,6 +1,7 @@
 # Hardening
 
-The page is a root shell. These steps keep it yours.
+> [!CAUTION]
+> The page is a root shell. These steps keep it yours.
 
 [Back to the README](../README.md)
 

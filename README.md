@@ -31,12 +31,13 @@ runs Claude Code.
 
 ## Warning
 
-This page is a root shell on your server. Anyone who can open it owns the machine.
-
-- Never publish a TCP port for it. The container has no network on purpose.
-- Put it behind a reverse proxy that requires a login (Authelia, Authentik, or similar),
-  and limit it to your own account.
-- Use a second factor. See [Hardening](docs/hardening.md).
+> [!CAUTION]
+> This page is a root shell on your server. Anyone who can open it owns the machine.
+>
+> - Never publish a TCP port for it. The container has no network on purpose.
+> - Put it behind a reverse proxy that requires a login (Authelia, Authentik, or similar),
+>   and limit it to your own account.
+> - Use a second factor. See [Hardening](docs/hardening.md).
 
 ## Features
 
