@@ -374,9 +374,18 @@ class HttpTest(unittest.TestCase):
         self.assertTrue(os.path.exists(unrelated))
 
     def test_should_return_page_config(self):
-        response, data = self.request("GET", "/_paste/config.json")
+        response, data = self.request("GET", "/_paste/config.json", headers={"Remote-User": "tester"})
         self.assertEqual(response.status, 200)
-        self.assertEqual(json.loads(data), {"idleMinutes": 25, "hasSessions": True})
+        config = json.loads(data)
+        self.assertEqual(config["idleMinutes"], 25)
+        self.assertTrue(config["hasSessions"])
+        self.assertEqual(config["user"], "tester")
+        self.assertRegex(config["version"], r"^\d+\.\d+\.\d+$")
+        self.assertIn("ttydVersion", config)
+
+    def test_should_report_empty_user_in_config_without_login_header(self):
+        _, data = self.request("GET", "/_paste/config.json")
+        self.assertEqual(json.loads(data)["user"], "")
 
     def test_should_serve_known_static_file(self):
         response, data = self.request("GET", "/_paste/common.js")

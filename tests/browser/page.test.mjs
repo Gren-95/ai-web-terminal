@@ -251,3 +251,24 @@ test('should switch to the light theme and another font, and remember both', asy
   assert.equal((await look()).background, dark.background);
   await context.close();
 });
+
+test('should show version, user and project links in About', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  await menuEntry(page, 'About').click();
+  await page.waitForSelector('#cw-about[open]');
+  const facts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#cw-about dt')].map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
+  assert.match(facts.Version, /^\d+\.\d+\.\d+$/);
+  assert.match(facts.ttyd, /^\d+\.\d+\.\d+$/);
+  assert.equal(facts['Signed in as'], 'tester');
+  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-about li a')].map((a) => [a.textContent, a.href, a.target, a.rel]));
+  assert.equal(links.length, 4);
+  for (const [, href, target, rel] of links) {
+    assert.ok(href.startsWith('https://github.com/Gren-95/claude-web-terminal'));
+    assert.equal(target, '_blank');
+    assert.match(rel, /noopener/);
+  }
+  await page.locator('#cw-about button', { hasText: 'Close' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+  await context.close();
+});
