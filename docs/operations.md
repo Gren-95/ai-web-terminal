@@ -1,0 +1,49 @@
+# Operations and development
+
+How the parts fit together, and how to keep them running.
+
+[Back to the README](../README.md)
+
+## How it works
+
+```
+browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host tmux -> claude
+                                       -> unix socket -> upload_server.py -> uploads/
+```
+
+| File | Role |
+|---|---|
+| `Dockerfile` | Alpine image with ttyd. Adds the scripts in `web/` to ttyd's page at build time |
+| `entrypoint.sh` | Starts the upload endpoint next to ttyd |
+| `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
+| `healthcheck.sh` | Container health check: both sockets must answer |
+| `upload_server.py` | Saves uploaded files and returns the path |
+| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `tools/make_icons.py` | Draws the app icons in `web/` |
+| `tests/` | Tests for `upload_server.py` |
+| `inject_script.py` | Build step that adds the script tag to ttyd's page |
+
+## Health
+
+The image has a health check that requests both sockets every 30 seconds. `docker ps`
+shows `healthy` or `unhealthy`, and `docker inspect --format '{{json .State.Health}}' claude-web`
+gives the reason. If ttyd listens on another socket path, set `TTYD_SOCKET` to match.
+
+## Updating
+
+Rebuild the image and recreate the container. The tmux session is not affected.
+
+The page scripts are tied to the ttyd version, which the Dockerfile pins
+(`TTYD_VERSION`). If a new ttyd changes its page layout or stops exposing the terminal
+object, the build stops with an error instead of producing a broken page.
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests    # upload server tests
+for f in web/*.js; do node --check "$f"; done
+docker build -t claude-web:latest .
+```
+
+The tests need only the Python standard library. CI runs them, the syntax checks and the
+image build on every push and pull request.
