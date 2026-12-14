@@ -29,6 +29,11 @@ The image has a health check that requests both sockets every 30 seconds. `docke
 shows `healthy` or `unhealthy`, and `docker inspect --format '{{json .State.Health}}' claude-web`
 gives the reason. If ttyd listens on another socket path, set `TTYD_SOCKET` to match.
 
+## Version
+
+`src/version.txt` holds the version shown under About in the menu. Raise it with each
+release.
+
 ## Updating
 
 Rebuild the image and recreate the container. The tmux session is not affected.

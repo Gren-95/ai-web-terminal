@@ -470,3 +470,66 @@ body.cw-light .cw-dialog select:focus-visible,
 body.cw-light #cw-bar button:focus-visible {
   outline-color: #0550ae;
 }
+
+#cw-about {
+  width: min(24rem, 92vw);
+  text-align: center;
+}
+
+#cw-about img {
+  border-radius: 14px;
+}
+
+#cw-about p {
+  margin: 0 0 16px;
+  color: #bbb;
+}
+
+#cw-about dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  justify-content: center;
+  margin: 0 0 16px;
+  text-align: left;
+}
+
+#cw-about dt {
+  color: #bbb;
+}
+
+#cw-about dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#cw-about ul {
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+#cw-about li a {
+  display: block;
+  padding: 8px;
+  border-radius: 8px;
+  color: #8ab4f8;
+}
+
+#cw-about li a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+#cw-about .cw-dialog-actions {
+  justify-content: center;
+}
+
+body.cw-light #cw-about p,
+body.cw-light #cw-about dt {
+  color: #57606a;
+}
+
+body.cw-light #cw-about li a {
+  color: #0550ae;
+}

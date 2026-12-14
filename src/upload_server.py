@@ -50,6 +50,7 @@ MAX_LISTED_ENTRIES = 2000
 MAX_ZIP_BYTES = int(os.environ.get("MAX_ZIP_MB", "2048")) * 1024 * 1024
 MAX_ZIP_FILES = 20000
 URL_PREFIX = "/_paste/"
+VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.txt")
 WEB_FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
 CONTENT_TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -267,9 +268,30 @@ def write_audit(user, action, **details):
             print("audit log failed: %r" % error, file=sys.stderr, flush=True)
 
 
-def page_config():
-    """Settings the browser scripts read at start."""
-    return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT)}
+def read_version():
+    with open(VERSION_FILE, encoding="utf-8") as handle:
+        return handle.read().strip()
+
+
+def read_ttyd_version():
+    """Version of the ttyd binary in the image, or an empty string if it cannot be read."""
+    try:
+        output = subprocess.run(["ttyd", "--version"], capture_output=True, text=True,
+                                timeout=LIST_TIMEOUT_SECONDS).stdout
+    except (subprocess.SubprocessError, OSError):
+        return ""
+    match = re.search(r"\d+\.\d+\.\d+", output)
+    return match.group(0) if match else ""
+
+
+VERSION = read_version()
+TTYD_VERSION = read_ttyd_version()
+
+
+def page_config(user):
+    """Settings and facts the browser scripts read at start."""
+    return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
+            "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
 
 
 def list_sessions():
@@ -450,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_listing(url.query)
             return
         if name == "config.json":
-            self.send_json(200, page_config())
+            self.send_json(200, page_config((self.headers.get(AUTH_HEADER) or "")[:MAX_LOGGED_TEXT]))
             return
         if name == "sessions.json" and START_SCRIPT:
             self.send_sessions()
@@ -571,7 +593,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_failure(400, "incomplete", "Upload was cut short. Please try again.")
             return
         prune_old_uploads()
-        if not self.server.has_warned_exposed:
+        # A folder chosen in the file browser may be shared on purpose; only the private
+        # uploads directory is checked.
+        is_private_upload = self.headers.get("X-Target-Dir") is None
+        if is_private_upload and not self.server.has_warned_exposed:
             self.server.has_warned_exposed = warn_if_exposed(path)
         self.audit("upload", path=path, size=length)
         self.send_json(200, {"success": True, "path": path})
