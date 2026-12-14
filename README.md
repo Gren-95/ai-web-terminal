@@ -53,7 +53,7 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Notification when Claude finishes or needs input, in the browser or as a push message.
 - Reconnects by itself after a container restart, a network change or phone sleep.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
-- File browser to download files from the server and upload into folders, in directories
+- File browser to download files or whole folders (zip) and upload into folders, in directories
   you allow.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.

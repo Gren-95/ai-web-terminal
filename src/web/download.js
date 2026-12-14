@@ -14,6 +14,7 @@
   var pathInput = null;
   var uploadHere = null;
   var uploadInput = null;
+  var zipFolder = null;
   var currentPath = '';
 
   function formatSize(bytes) {
@@ -26,13 +27,18 @@
     return (unit === 0 ? value : value.toFixed(1)) + ' ' + UNITS[unit];
   }
 
-  async function download(path) {
-    var url = '/_paste/get?path=' + encodeURIComponent(path);
+  // kind is 'get' for one file or 'zip' for a whole folder.
+  async function download(path, kind) {
+    var url = '/_paste/' + (kind || 'get') + '?path=' + encodeURIComponent(path);
     try {
       // Ask first, so a refusal shows as a notice instead of a broken download.
       var check = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
       if (check.status === 404) {
         showNotice('No such file in a download directory.', true);
+        return;
+      }
+      if (check.status === 413) {
+        showNotice('This folder is too large to download as a zip.', true);
         return;
       }
       if (!check.ok) {
@@ -75,6 +81,7 @@
     pathLine.textContent = listing.path || 'Download directories';
     currentPath = listing.path;
     uploadHere.hidden = !listing.canUpload;
+    zipFolder.hidden = listing.path === '';
     if (listing.parent !== null) {
       list.appendChild(makeEntry('up', 'Up one folder', '', function () { open(listing.parent); }));
     }
@@ -195,7 +202,16 @@
     dialog.appendChild(pathLine);
     dialog.appendChild(list);
     dialog.appendChild(uploadInput);
+    zipFolder = document.createElement('button');
+    zipFolder.type = 'button';
+    zipFolder.className = 'cw-files-action';
+    zipFolder.hidden = true;
+    zipFolder.appendChild(icon('download'));
+    zipFolder.appendChild(document.createTextNode(' Download folder as zip'));
+    zipFolder.addEventListener('click', function () { download(currentPath, 'zip'); });
+
     dialog.appendChild(uploadHere);
+    dialog.appendChild(zipFolder);
     dialog.appendChild(form);
     dialog.addEventListener('close', function () {
       if (window.term) {

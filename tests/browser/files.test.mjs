@@ -93,3 +93,15 @@ test('should offer Upload here only in upload folders and never replace a file',
   assert.ok((await rows(page)).includes(cleaned));
   await context.close();
 });
+
+test('should download the shown folder as a zip', async () => {
+  const { page, context } = await openPage(browser);
+  await openFiles(page);
+  const zipButton = page.locator('#cw-files .cw-files-action', { hasText: 'Download folder as zip' });
+  assert.equal(await zipButton.isVisible(), false);
+  await enter(page, FILES_DIR);
+  await enter(page, 'reports');
+  const [download] = await Promise.all([page.waitForEvent('download'), zipButton.click()]);
+  assert.equal(download.suggestedFilename(), 'reports.zip');
+  await context.close();
+});

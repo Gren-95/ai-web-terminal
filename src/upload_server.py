@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import zipfile
 from http.server import BaseHTTPRequestHandler
 
 SOCKET_PATH = os.environ.get("PASTE_SOCKET", "/sock/paste.sock")
@@ -38,6 +39,8 @@ HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 LIST_TIMEOUT_SECONDS = 5
 MAX_LISTED_ENTRIES = 2000
+MAX_ZIP_BYTES = int(os.environ.get("MAX_ZIP_MB", "2048")) * 1024 * 1024
+MAX_ZIP_FILES = 20000
 URL_PREFIX = "/_paste/"
 WEB_FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
 CONTENT_TYPES = {
@@ -207,6 +210,34 @@ def list_directory(requested):
             "canUpload": resolve_upload_dir(real) is not None}
 
 
+class ZipTooLarge(Exception):
+    """The folder is over the size or file-count limit for a zip download."""
+
+
+def collect_zip_files(folder):
+    """Files of a folder tree as (path, name inside the zip) pairs.
+
+    Links are left out, so the zip cannot reach outside the folder. Raises ZipTooLarge
+    over the limits.
+    """
+    base = os.path.dirname(folder)
+    files = []
+    total = 0
+    for directory, subdirectories, names in os.walk(folder, followlinks=False):
+        subdirectories[:] = sorted(name for name in subdirectories
+                                   if not os.path.islink(os.path.join(directory, name)))
+        for name in sorted(names):
+            path = os.path.join(directory, name)
+            info = os.lstat(path)
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            total += info.st_size
+            files.append((path, os.path.relpath(path, base)))
+            if total > MAX_ZIP_BYTES or len(files) > MAX_ZIP_FILES:
+                raise ZipTooLarge()
+    return files
+
+
 def page_config():
     """Settings the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT)}
@@ -287,6 +318,41 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
 
+    def send_zip(self, query, with_body):
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        requested = urllib.parse.parse_qs(query).get("path", [""])[0]
+        folder = resolve_inside_roots(requested)
+        if folder is None or not os.path.isdir(folder):
+            self.send_failure(404, "not_found", "No such folder in a download directory.")
+            return
+        try:
+            files = collect_zip_files(folder)
+        except ZipTooLarge:
+            self.send_failure(413, "too_large", "This folder is too large to download as a zip.")
+            return
+        except OSError:
+            self.send_failure(404, "not_found", "No such folder in a download directory.")
+            return
+        zip_name = (safe_name(os.path.basename(folder)) or "download") + ".zip"
+        # The size is not known in advance, so the response ends when the connection closes.
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % zip_name)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if not with_body:
+            return
+        with zipfile.ZipFile(self.wfile, "w", zipfile.ZIP_DEFLATED) as archive:
+            for path, name in files:
+                try:
+                    archive.write(path, name)
+                except OSError:
+                    continue
+
     def send_listing(self, query):
         if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
@@ -315,6 +381,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == URL_PREFIX + "get":
             self.send_download(url.query, with_body=False)
             return
+        if url.path == URL_PREFIX + "zip":
+            self.send_zip(url.query, with_body=False)
+            return
         self.send_failure(404, "not_found", "Not found.")
 
     def do_GET(self):
@@ -326,6 +395,9 @@ class Handler(BaseHTTPRequestHandler):
         name = route[len(URL_PREFIX):]
         if name == "get":
             self.send_download(url.query, with_body=True)
+            return
+        if name == "zip":
+            self.send_zip(url.query, with_body=True)
             return
         if name == "list.json":
             self.send_listing(url.query)

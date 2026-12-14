@@ -49,6 +49,11 @@ Each directory must be mounted into the container at the same path as on the hos
 read-only mount is enough. The direct link works too:
 `https://claude.example.com/_paste/get?path=/srv/exports/report.pdf`.
 
+### Folder as zip
+
+Download folder as zip packs the folder shown, with its subfolders, into one zip. Links
+are left out. Folders over `MAX_ZIP_MB` (default 2048) or 20000 files are refused.
+
 ### Upload into a folder
 
 In folders listed in `UPLOAD_ROOTS` (default: the uploads directory) the file browser
