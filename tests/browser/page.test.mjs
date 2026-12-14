@@ -252,23 +252,47 @@ test('should switch to the light theme and another font, and remember both', asy
   await context.close();
 });
 
-test('should show version, user and project links in About', async () => {
+test('should show version, user and project links in the collapsed About section', async () => {
   const { page, context } = await openPage(browser);
   await openMenu(page);
-  await menuEntry(page, 'About').click();
-  await page.waitForSelector('#cw-about[open]');
+  const about = page.locator('#cw-menu details.cw-menu-section', { hasText: 'About' });
+  assert.equal(await about.getAttribute('open'), null);
+  assert.equal(await page.locator('#cw-about').isVisible(), false);
+  await about.locator('summary').click();
+  assert.equal(await page.locator('#cw-about').isVisible(), true);
+  assert.equal(await page.evaluate(() => document.getElementById('cw-menu').open), true);
   const facts = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#cw-about dt')].map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
   assert.match(facts.Version, /^\d+\.\d+\.\d+$/);
   assert.match(facts.ttyd, /^\d+\.\d+\.\d+$/);
   assert.equal(facts['Signed in as'], 'tester');
-  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-about li a')].map((a) => [a.textContent, a.href, a.target, a.rel]));
+  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-about li a')].map((a) => [a.href, a.target, a.rel]));
   assert.equal(links.length, 4);
-  for (const [, href, target, rel] of links) {
+  for (const [href, target, rel] of links) {
     assert.ok(href.startsWith('https://github.com/Gren-95/claude-web-terminal'));
     assert.equal(target, '_blank');
     assert.match(rel, /noopener/);
   }
-  await page.locator('#cw-about button', { hasText: 'Close' }).click();
-  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+  await about.locator('summary').click();
+  assert.equal(await page.locator('#cw-about').isVisible(), false);
+  await context.close();
+});
+
+test('should scroll the menu list on a small screen and keep Close in view', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.setViewportSize({ width: 360, height: 420 });
+  await openMenu(page);
+  await page.locator('#cw-menu details.cw-menu-section summary').click();
+  const box = await page.evaluate(() => {
+    const dialog = document.getElementById('cw-menu').getBoundingClientRect();
+    const list = document.querySelector('#cw-menu .cw-menu-list');
+    const close = document.querySelector('.cw-menu-close').getBoundingClientRect();
+    const title = document.querySelector('#cw-menu h2').getBoundingClientRect();
+    return { top: dialog.top, bottom: dialog.bottom, viewport: window.innerHeight, canScroll: list.scrollHeight > list.clientHeight, closeBottom: close.bottom, titleTop: title.top };
+  });
+  assert.ok(box.top >= 0 && box.bottom <= box.viewport, JSON.stringify(box));
+  assert.ok(box.canScroll);
+  assert.ok(box.titleTop >= 0 && box.closeBottom <= box.viewport);
+  await page.locator('#cw-about li a').last().scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#cw-about li a').last().isVisible(), true);
   await context.close();
 });

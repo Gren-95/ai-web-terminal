@@ -117,6 +117,19 @@
     list.appendChild(row);
   }
 
+  // A collapsed section: the label opens and closes the content below it.
+  function addSection(label, iconName, content) {
+    var section = document.createElement('details');
+    var summary = document.createElement('summary');
+    section.className = 'cw-menu-section';
+    summary.className = 'cw-menu-item';
+    fill(summary, label, iconName);
+    content.classList.add('cw-menu-section-body');
+    section.appendChild(summary);
+    section.appendChild(content);
+    list.appendChild(section);
+  }
+
   window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
     dialog.showModal();
   }, 'menu');
@@ -125,6 +138,7 @@
     addAction: addAction,
     addToggle: addToggle,
     addStepper: addStepper,
-    addChoice: addChoice
+    addChoice: addChoice,
+    addSection: addSection
   };
 })();
