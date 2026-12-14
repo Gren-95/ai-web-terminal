@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Build step: add the image-paste script tag to ttyd's own page.
+"""Build step: add this project's script tags to ttyd's own page.
 
 Usage: inject_script.py <ttyd-index.html> <output.html>
 """
 import sys
 
-SCRIPT_TAG = '<script src="/_paste/paste.js"></script>'
+SCRIPTS = ["common.js", "upload.js", "idle.js"]
+SCRIPT_TAGS = "".join('<script src="/_paste/%s"></script>' % name for name in SCRIPTS)
 ANCHOR = "</body>"
 
 
@@ -16,7 +17,7 @@ def main():
     if page.count(ANCHOR) != 1:
         sys.exit("ttyd page layout changed: expected exactly one </body>")
     with open(target, "w", encoding="utf-8") as handle:
-        handle.write(page.replace(ANCHOR, SCRIPT_TAG + ANCHOR))
+        handle.write(page.replace(ANCHOR, SCRIPT_TAGS + ANCHOR))
 
 
 if __name__ == "__main__":

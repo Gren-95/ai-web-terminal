@@ -36,11 +36,11 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 
 | File | Role |
 |---|---|
-| `Dockerfile` | Alpine image with ttyd. Adds `paste.js` to ttyd's page at build time |
+| `Dockerfile` | Alpine image with ttyd. Adds the scripts in `web/` to ttyd's page at build time |
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `upload_server.py` | Saves uploaded files and returns the path |
-| `paste.js` | Browser side: paste, drop, File button, Ctrl+V handling |
+| `web/` | Browser side: shared helpers, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 
 ## Requirements
@@ -89,6 +89,30 @@ A password alone should not open a root shell. Checklist:
 - [ ] The route requires a second factor
 - [ ] The socket directory is readable only by root and the reverse proxy
 - [ ] The uploads directory is outside any network share
+
+### Session lifetime
+
+A browser that stays logged in is a standing root shell. Two layers limit that:
+
+**Auth proxy session.** In Authelia the timeouts belong to the session cookie, so they
+apply to every host under that cookie domain:
+
+```yaml
+session:
+  cookies:
+    - domain: example.com
+      authelia_url: https://auth.example.com
+      inactivity: 15m      # signed out after this long without a request
+      expiration: 4h       # signed out after this long, whatever happens
+      remember_me: -1      # no "remember me" on this cookie domain
+```
+
+An open terminal sends requests while it is connected, so `inactivity` alone does not end
+it. That is what the second layer is for.
+
+**Idle detach in the page.** Set `IDLE_MINUTES` on the container. After that many minutes
+without keyboard, pointer or terminal input the tab closes its connection and shows a
+"Terminal detached" page. The tmux session keeps running. `0` or unset turns it off.
 
 ### Second factor with Authelia
 
