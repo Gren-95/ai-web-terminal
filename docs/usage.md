@@ -25,7 +25,8 @@ selected in the terminal, that selection is shown instead.
 
 ## Phones
 
-- The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.
+- The Keys button in the tool bar opens the key buttons sideways: Esc, Tab, Shift+Tab,
+  Ctrl, Alt, Ctrl+C, arrows and Enter. Press it again to fold them away.
 - Swipe up or down on the terminal to scroll. In tmux or `less` the application scrolls;
   otherwise the terminal's own scrollback moves.
 - Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
@@ -33,8 +34,7 @@ selected in the terminal, that selection is shown instead.
 - Tool bar above the terminal, in the menu settings, moves the bar to the top.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button opens a full-screen menu with tabs: Settings, Sessions, Files, Copy and
-  About. Settings holds: text size, font, light theme, key buttons on or
-  off, keep the screen on (where the browser allows it) and notifications.
+  About. Settings holds: text size, font, light theme, tool bar position, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 

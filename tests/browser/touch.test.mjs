@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { menuEntry, openBrowser, openMenu, openPage, screenText, typeLine } from './helpers.mjs';
+import { menuEntry, openBrowser, openMenu, openPage, screenText, showKeys, typeLine } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -36,6 +36,7 @@ test('should scroll the scrollback on a vertical swipe', async () => {
 
 test('should send wheel reports to an application that tracks the mouse', async () => {
   const { page, context } = await openPage(browser, { phone: true });
+  await showKeys(page);
   await typeLine(page, "printf '\\033[?1000h\\033[?1006h'; cat -v");
   await swipe(context, page, { x: 200, y: 200 }, { x: 200, y: 500 });
   assert.match(await screenText(page), /\^\[\[<64;\d+;\d+M/);
@@ -46,6 +47,7 @@ test('should send wheel reports to an application that tracks the mouse', async 
 
 test('should send arrow keys on a sideways swipe only when turned on', async () => {
   const { page, context } = await openPage(browser, { phone: true });
+  await showKeys(page);
   await typeLine(page, 'cat -v');
   await swipe(context, page, { x: 100, y: 300 }, { x: 300, y: 300 });
   assert.doesNotMatch(await screenText(page), /\^\[\[C/);

@@ -60,6 +60,15 @@ export async function closeMenu(page) {
   await page.click('.cw-menu-close');
 }
 
+// Expands the key buttons with the Keys button, unless they are already shown.
+export async function showKeys(page) {
+  const toggle = page.locator('#cw-bar button[aria-controls="cw-keys"]');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click();
+    await page.waitForTimeout(400);
+  }
+}
+
 export function menuEntry(page, text) {
   return page.locator('#cw-menu .cw-menu-item', { hasText: text });
 }

@@ -181,7 +181,7 @@
     dialog.showModal();
     // Focus the dialog itself, so no entry starts with a focus ring.
     dialog.focus();
-  }, 'menu');
+  }, 'menu', 'start');
 
   window.claudeWeb.menu = {
     addTab: addTab,
