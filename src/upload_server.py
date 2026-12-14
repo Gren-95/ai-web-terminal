@@ -29,6 +29,10 @@ IDLE_MINUTES = int(os.environ.get("IDLE_MINUTES", "0"))
 # container at the same path as on the host.
 DOWNLOAD_ROOTS = [os.path.realpath(root) for root in
                   os.environ.get("DOWNLOAD_ROOTS", UPLOAD_DIR).split(":") if root]
+# Directories the file browser may upload into, separated by ":". Each must be mounted
+# writable in the container at the same path as on the host.
+UPLOAD_ROOTS = [os.path.realpath(root) for root in
+                os.environ.get("UPLOAD_ROOTS", UPLOAD_DIR).split(":") if root]
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
@@ -132,13 +136,26 @@ def prune_old_uploads():
             os.unlink(entry.path)
 
 
-def resolve_inside_roots(requested):
-    """Return the real path if it lies inside a download directory, else None."""
+def resolve_inside(requested, roots):
+    """Return the real path if it lies inside one of the root directories, else None."""
     if not requested.startswith("/"):
         return None
     real = os.path.realpath(requested)
-    is_inside_root = any(os.path.commonpath([real, root]) == root for root in DOWNLOAD_ROOTS)
+    is_inside_root = any(os.path.commonpath([real, root]) == root for root in roots)
     return real if is_inside_root else None
+
+
+def resolve_inside_roots(requested):
+    """Return the real path if it lies inside a download directory, else None."""
+    return resolve_inside(requested, DOWNLOAD_ROOTS)
+
+
+def resolve_upload_dir(requested):
+    """Return the real path of a folder that may be uploaded into, else None."""
+    real = resolve_inside(requested, UPLOAD_ROOTS)
+    if real is None or not os.path.isdir(real):
+        return None
+    return real
 
 
 def resolve_download(requested):
@@ -176,7 +193,8 @@ def list_directory(requested):
     """
     if requested == "":
         roots = [{"name": root, "path": root, "type": "dir"} for root in DOWNLOAD_ROOTS]
-        return {"path": "", "parent": None, "entries": roots, "isTruncated": False}
+        return {"path": "", "parent": None, "entries": roots, "isTruncated": False,
+                "canUpload": False}
     real = resolve_inside_roots(requested)
     if real is None or not os.path.isdir(real):
         return None
@@ -185,7 +203,8 @@ def list_directory(requested):
     entries.sort(key=lambda entry: (entry["type"] != "dir", entry["name"].lower()))
     parent = "" if real in DOWNLOAD_ROOTS else os.path.dirname(real)
     return {"path": real, "parent": parent, "entries": entries[:MAX_LISTED_ENTRIES],
-            "isTruncated": len(entries) > MAX_LISTED_ENTRIES}
+            "isTruncated": len(entries) > MAX_LISTED_ENTRIES,
+            "canUpload": resolve_upload_dir(real) is not None}
 
 
 def page_config():
@@ -319,6 +338,26 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_web_file(name)
 
+    def choose_upload_path(self, head):
+        """Where to save the upload. Sends the error and returns None if it is refused.
+
+        Without X-Target-Dir the file goes to UPLOAD_DIR under a generated name. With it,
+        the file keeps its cleaned name inside that folder, which must be an upload root.
+        """
+        client_name = self.headers.get("X-File-Name", "")
+        target = self.headers.get("X-Target-Dir")
+        if target is None:
+            return os.path.join(UPLOAD_DIR, build_file_name(client_name, head))
+        folder = resolve_upload_dir(urllib.parse.unquote(target))
+        if folder is None:
+            self.send_failure(404, "not_found", "Files cannot be uploaded into that folder.")
+            return None
+        name = safe_name(client_name)
+        if not name:
+            self.send_failure(400, "bad_name", "The file needs a name with letters or digits.")
+            return None
+        return os.path.join(folder, name)
+
     def do_POST(self):
         if self.path != "/_paste/upload":
             self.send_failure(404, "not_found", "Not found.")
@@ -338,10 +377,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_failure(413, "too_large", "File is empty or too large (limit 500 MB).")
             return
         first = self.rfile.read(min(length, 16))
-        name = build_file_name(self.headers.get("X-File-Name", ""), first)
-        path = os.path.join(UPLOAD_DIR, name)
+        path = self.choose_upload_path(first)
+        if path is None:
+            return
         remaining = length - len(first)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            self.send_failure(409, "exists", "A file with that name is already there.")
+            return
         # Inherited ACLs can widen the mode asked for above; set it again explicitly.
         os.fchmod(fd, 0o600)
         with os.fdopen(fd, "wb") as out:

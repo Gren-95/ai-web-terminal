@@ -1,5 +1,6 @@
-// File browser for downloads: walk the folders the server allows (DOWNLOAD_ROOTS), click
-// a file to download it, or type a path. The server checks every path again.
+// File browser: walk the folders the server allows (DOWNLOAD_ROOTS), click a file to
+// download it, or type a path. In folders the server allows (UPLOAD_ROOTS) it can also
+// upload. The server checks every path again.
 (function () {
   'use strict';
 
@@ -11,6 +12,9 @@
   var list = null;
   var pathLine = null;
   var pathInput = null;
+  var uploadHere = null;
+  var uploadInput = null;
+  var currentPath = '';
 
   function formatSize(bytes) {
     var value = bytes;
@@ -69,6 +73,8 @@
   function showListing(listing) {
     list.textContent = '';
     pathLine.textContent = listing.path || 'Download directories';
+    currentPath = listing.path;
+    uploadHere.hidden = !listing.canUpload;
     if (listing.parent !== null) {
       list.appendChild(makeEntry('up', 'Up one folder', '', function () { open(listing.parent); }));
     }
@@ -102,6 +108,30 @@
     } catch (error) {
       showNotice(UNREACHABLE, true);
     }
+  }
+
+  // Upload into the folder shown, keeping the file names. Never replaces a file.
+  async function uploadInto(folder, files) {
+    for (var i = 0; i < files.length; i++) {
+      showNotice('Uploading ' + files[i].name + '...', false);
+      try {
+        var response = await fetch('/_paste/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': files[i].type || 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(files[i].name),
+            'X-Target-Dir': encodeURIComponent(folder)
+          },
+          body: files[i],
+          credentials: 'same-origin'
+        });
+        var result = await response.json();
+        showNotice(result.success ? 'Uploaded ' + files[i].name + '.' : result.error.message, !result.success);
+      } catch (error) {
+        showNotice(UNREACHABLE, true);
+      }
+    }
+    open(folder);
   }
 
   function buildDialog() {
@@ -145,9 +175,27 @@
       download(pathInput.value.trim());
     });
 
+    uploadInput = document.createElement('input');
+    uploadInput.type = 'file';
+    uploadInput.multiple = true;
+    uploadInput.hidden = true;
+    uploadInput.addEventListener('change', function () {
+      uploadInto(currentPath, Array.prototype.slice.call(uploadInput.files));
+      uploadInput.value = '';
+    });
+    uploadHere = document.createElement('button');
+    uploadHere.type = 'button';
+    uploadHere.className = 'cw-files-action';
+    uploadHere.hidden = true;
+    uploadHere.appendChild(icon('upload'));
+    uploadHere.appendChild(document.createTextNode(' Upload here'));
+    uploadHere.addEventListener('click', function () { uploadInput.click(); });
+
     dialog.appendChild(title);
     dialog.appendChild(pathLine);
     dialog.appendChild(list);
+    dialog.appendChild(uploadInput);
+    dialog.appendChild(uploadHere);
     dialog.appendChild(form);
     dialog.addEventListener('close', function () {
       if (window.term) {
