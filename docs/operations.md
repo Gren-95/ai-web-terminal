@@ -13,15 +13,15 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 
 | File | Role |
 |---|---|
-| `Dockerfile` | Alpine image with ttyd. Adds the scripts in `web/` to ttyd's page at build time |
-| `entrypoint.sh` | Starts the upload endpoint next to ttyd |
-| `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
-| `healthcheck.sh` | Container health check: both sockets must answer |
-| `upload_server.py` | Saves uploaded files and returns the path |
-| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
-| `tools/make_icons.py` | Draws the app icons in `web/` |
+| `Dockerfile` | Alpine image with ttyd. Adds the scripts in `src/web/` to ttyd's page at build time |
+| `src/entrypoint.sh` | Starts the upload endpoint next to ttyd |
+| `host/start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
+| `src/healthcheck.sh` | Container health check: both sockets must answer |
+| `src/upload_server.py` | Saves uploaded files and returns the path |
+| `src/web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `tools/make_icons.py` | Draws the app icons in `src/web/` |
 | `tests/` | Tests for `upload_server.py` |
-| `inject_script.py` | Build step that adds the script tag to ttyd's page |
+| `src/inject_script.py` | Build step that adds the script tag to ttyd's page |
 
 ## Health
 
@@ -41,7 +41,7 @@ object, the build stops with an error instead of producing a broken page.
 
 ```sh
 python3 -m unittest discover -s tests    # upload server tests
-for f in web/*.js; do node --check "$f"; done
+for f in src/web/*.js; do node --check "$f"; done
 docker build -t claude-web:latest .
 ```
 

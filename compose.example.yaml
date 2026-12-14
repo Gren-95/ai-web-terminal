@@ -26,7 +26,7 @@ services:
       # Each one needs a volume below with the same path on both sides.
       # DOWNLOAD_ROOTS: /srv/claude-web/uploads:/srv/exports
       # Path of start.sh on the host; lets the page list the running sessions.
-      START_SCRIPT: /srv/claude-web/start.sh
+      START_SCRIPT: /srv/claude-web/host/start.sh
     volumes:
       - /srv/proxy-sockets:/sock
       # Same path inside and outside, so the path typed into the terminal is valid on the host.
@@ -56,4 +56,4 @@ services:
       - -n
       - -p
       - --
-      - /srv/claude-web/start.sh
+      - /srv/claude-web/host/start.sh

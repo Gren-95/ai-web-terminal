@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the app icons (a terminal prompt: chevron and cursor) into web/.
+"""Draw the app icons (a terminal prompt: chevron and cursor) into src/web/.
 
 Standard library only. Run from the repository root: python3 tools/make_icons.py
 """
@@ -54,7 +54,7 @@ def draw(size):
 
 def main():
     for size in SIZES:
-        path = os.path.join("web", "icon-%d.png" % size)
+        path = os.path.join("src", "web", "icon-%d.png" % size)
         with open(path, "wb") as handle:
             handle.write(draw(size))
         print("wrote", path)

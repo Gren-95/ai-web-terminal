@@ -40,9 +40,9 @@ without keyboard, pointer or terminal input the tab closes its connection and sh
 
 ### Attach notification
 
-Set `ON_ATTACH` in `start.conf` to a command that sends you a message. It runs every time
+Set `ON_ATTACH` in `host/start.conf` to a command that sends you a message. It runs every time
 a browser tab attaches, with the login name in `CLAUDE_WEB_USER`. A message you did not
-cause means someone else is in your terminal. `start.conf.example` has ntfy and Telegram
+cause means someone else is in your terminal. `host/start.conf.example` has ntfy and Telegram
 examples.
 
 ### Second factor with Authelia

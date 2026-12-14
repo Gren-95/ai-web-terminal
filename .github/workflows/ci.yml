@@ -17,9 +17,9 @@ jobs:
         run: python3 -m unittest discover -s tests
       - name: Script syntax
         run: |
-          sh -n start.sh
-          sh -n entrypoint.sh
-          sh -n healthcheck.sh
-          for file in web/*.js; do node --check "$file"; done
+          sh -n host/start.sh
+          sh -n src/entrypoint.sh
+          sh -n src/healthcheck.sh
+          for file in src/web/*.js; do node --check "$file"; done
       - name: Build image
         run: docker build -t claude-web:ci .

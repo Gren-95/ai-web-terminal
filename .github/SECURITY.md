@@ -21,4 +21,4 @@ Include what you did, what happened, and the version (commit or release) you tes
 
 The page gives a logged-in user a root shell by design. A setup that publishes the
 sockets on a TCP port, or a reverse proxy without a login, is a configuration problem,
-not a bug here. See the [hardening checklist](docs/hardening.md).
+not a bug here. See the [hardening checklist](../docs/hardening.md).
