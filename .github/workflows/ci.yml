@@ -23,3 +23,25 @@ jobs:
           for file in src/web/*.js; do node --check "$file"; done
       - name: Build image
         run: docker build -t claude-web:ci .
+
+  browser:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tests/browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm ci
+          npx playwright-core install --with-deps chromium
+      - name: Start the test rig
+        run: ./harness.sh up
+      - name: Browser tests
+        run: npm test
+      - name: Container logs
+        if: failure()
+        run: docker logs cwt-app

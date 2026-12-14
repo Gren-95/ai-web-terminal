@@ -45,5 +45,22 @@ for f in src/web/*.js; do node --check "$f"; done
 docker build -t claude-web:latest .
 ```
 
-The tests need only the Python standard library. CI runs them, the syntax checks and the
-image build on every push and pull request.
+The unit tests need only the Python standard library.
+
+Browser tests drive the real page in headless Chromium, against the image behind a small
+Caddy proxy:
+
+```sh
+cd tests/browser
+npm ci && npx playwright-core install chromium
+./harness.sh up      # builds the image, starts the rig on 127.0.0.1:18080
+npm test
+./harness.sh down
+```
+
+On a machine that cannot run a browser, `WITH_BROWSER=1 BASE_URL=http://cwt-proxy:8080
+./harness.sh up` adds a headless Chrome container; run the tests with
+`CDP_URL=http://127.0.0.1:9333` and the same `BASE_URL`.
+
+CI runs the unit tests, the syntax checks, the image build and the browser tests on every
+push and pull request.

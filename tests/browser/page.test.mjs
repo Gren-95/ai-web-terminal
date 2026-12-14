@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { menuEntry, openBrowser, openMenu, openPage, screenText, typeLine } from './helpers.mjs';
+
+let browser;
+before(async () => { browser = await openBrowser(); });
+after(async () => { await browser.close(); });
+
+test('should load without script errors and show the tool bar', async () => {
+  const { page, context, errors } = await openPage(browser);
+  const buttons = await page.evaluate(() => [...document.querySelectorAll('#cw-bar button')].filter((b) => b.offsetParent).map((b) => b.textContent));
+  assert.deepEqual(buttons, ['Menu', 'File']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should run typed commands in the terminal', async () => {
+  const { page, context } = await openPage(browser);
+  await typeLine(page, 'echo typed-$((40+2))');
+  assert.match(await screenText(page), /typed-42/);
+  await context.close();
+});
+
+test('should fill the page width with the terminal', async () => {
+  const { page, context } = await openPage(browser);
+  const box = await page.evaluate(() => document.getElementById('terminal-container').getBoundingClientRect().toJSON());
+  assert.equal(box.x, 0);
+  assert.equal(box.width, 1100);
+  await context.close();
+});
+
+test('should send the right sequence for each key button on a phone', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await typeLine(page, 'cat -v');
+  for (const name of ['Escape', 'Tab', 'Shift Tab', 'Up', 'Down', 'Left', 'Right']) {
+    await page.click(`#cw-bar button[aria-label="${name}"]`);
+  }
+  await page.waitForTimeout(500);
+  assert.match(await screenText(page), /\^\[\s+\^\[\[Z\^\[\[A\^\[\[B\^\[\[D\^\[\[C/);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+  await page.click('#cw-bar button[aria-label="Control C"]');
+  await context.close();
+});
+
+test('should hide the key buttons on desktop until switched on in the menu', async () => {
+  const { page, context } = await openPage(browser);
+  assert.equal(await page.locator('#cw-bar button[aria-label="Escape"]').isVisible(), false);
+  await openMenu(page);
+  await menuEntry(page, 'Key buttons').click();
+  assert.equal(await menuEntry(page, 'Key buttons').getAttribute('aria-checked'), 'true');
+  await page.click('.cw-menu-close');
+  assert.equal(await page.locator('#cw-bar button[aria-label="Escape"]').isVisible(), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('claude-web-keys')), 'on');
+  await context.close();
+});
+
+test('should change the text size from the menu and remember it', async () => {
+  const { page, context } = await openPage(browser);
+  const before = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
+  await openMenu(page);
+  await page.click('#cw-menu button[aria-label="Larger text"]');
+  await page.click('#cw-menu button[aria-label="Larger text"]');
+  const after = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
+  assert.equal(after.size, before.size + 2);
+  assert.ok(after.cols < before.cols);
+  await page.reload();
+  await page.waitForFunction(() => window.term);
+  await page.waitForTimeout(700);
+  assert.equal(await page.evaluate(() => window.term.options.fontSize), before.size + 2);
+  await context.close();
+});
+
+test('should shrink the page to the visible area when a phone keyboard opens', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await typeLine(page, 'for i in $(seq 60); do echo line $i; done');
+  const rowsBefore = await page.evaluate(() => window.term.rows);
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    Object.defineProperty(viewport, 'height', { get: () => 400, configurable: true });
+    Object.defineProperty(viewport, 'offsetTop', { get: () => 30, configurable: true });
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(600);
+  const state = await page.evaluate(() => {
+    const body = document.body.getBoundingClientRect();
+    const bar = document.getElementById('cw-bar').getBoundingClientRect();
+    const buffer = window.term.buffer.active;
+    return { top: body.top, height: body.height, barBottom: bar.bottom, rows: window.term.rows, atBottom: buffer.viewportY === buffer.baseY, cursorRow: buffer.cursorY };
+  });
+  assert.equal(state.top, 30);
+  assert.equal(state.height, 400);
+  assert.equal(state.barBottom, 430);
+  assert.ok(state.rows < rowsBefore);
+  assert.ok(state.atBottom);
+  assert.equal(state.cursorRow, state.rows - 1);
+  await context.close();
+});
+
+test('should mark the tab title when the bell rings in a hidden tab', async () => {
+  const { page, context } = await openPage(browser);
+  const title = await page.title();
+  await typeLine(page, "printf '\\a'");
+  assert.equal(await page.title(), title);
+  await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }));
+  await typeLine(page, "printf '\\a'");
+  assert.ok((await page.title()).startsWith('● '));
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.title(), title);
+  await context.close();
+});
+
+test('should pass the session name from the URL to the command', async () => {
+  const { page, context } = await openPage(browser, { path: '/?arg=blog' });
+  await typeLine(page, 'echo "name=$1"');
+  // The rig runs "sh" with the URL argument appended, so sh reports it as a script name.
+  const text = await screenText(page);
+  assert.ok(/blog/.test(text), text.slice(0, 200));
+  await context.close();
+});
+
+test('should list sessions and open a new one from the picker', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  await menuEntry(page, 'Sessions').click();
+  await page.waitForSelector('#cw-sessions[open] li a');
+  assert.equal(await page.evaluate(() => document.getElementById('cw-menu').open), false);
+  const links = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions li a')].map((a) => a.getAttribute('href')));
+  assert.deepEqual(links, ['/', '/?arg=blog', '/?arg=other']);
+  await page.fill('#cw-sessions input', 'bad name!');
+  await page.click('#cw-sessions button[type=submit]');
+  assert.ok(!page.url().includes('arg='));
+  await page.fill('#cw-sessions input', 'fresh_1');
+  await page.click('#cw-sessions button[type=submit]');
+  await page.waitForURL('**/?arg=fresh_1');
+  await context.close();
+});
+
+test('should offer an installable manifest and icons on menu entries', async () => {
+  const { page, context } = await openPage(browser);
+  const session = await context.newCDPSession(page);
+  const manifest = await session.send('Page.getAppManifest');
+  assert.deepEqual(manifest.errors, []);
+  assert.match(manifest.url, /manifest\.webmanifest$/);
+  await openMenu(page);
+  const icons = await page.evaluate(() => document.querySelectorAll('#cw-menu .cw-menu-item svg.cw-icon').length);
+  const entries = await page.evaluate(() => document.querySelectorAll('#cw-menu .cw-menu-item').length);
+  assert.equal(icons, entries);
+  await context.close();
+});
