@@ -150,3 +150,25 @@ test('should offer an installable manifest and icons on menu entries', async () 
   assert.equal(icons, entries);
   await context.close();
 });
+
+test('should apply sticky Ctrl and Alt to the next typed character only', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const ctrl = page.locator('#cw-bar button[aria-label^="Control, for"]');
+  const alt = page.locator('#cw-bar button[aria-label^="Alt, for"]');
+  await typeLine(page, 'cat -v');
+  await ctrl.click();
+  assert.equal(await ctrl.getAttribute('aria-pressed'), 'true');
+  await page.keyboard.type('a');
+  assert.equal(await ctrl.getAttribute('aria-pressed'), 'false');
+  await page.keyboard.type('b');
+  await alt.click();
+  await page.keyboard.type('x');
+  await ctrl.click();
+  await alt.click();
+  await page.keyboard.type('e');
+  await page.keyboard.type('z');
+  await page.waitForTimeout(500);
+  assert.match(await screenText(page), /\^Ab\^\[x\^\[\^Ez/);
+  await page.click('#cw-bar button[aria-label="Control C"]');
+  await context.close();
+});
