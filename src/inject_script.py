@@ -3,6 +3,7 @@
 
 Usage: inject_script.py <ttyd-index.html> <output.html>
 """
+import re
 import sys
 
 SCRIPTS = ["common.js", "icons.js", "bar.js", "menu.js", "upload.js", "sessions.js", "download.js",
@@ -13,6 +14,8 @@ HEAD_TAGS = (
     '<meta name="viewport" content="width=device-width, initial-scale=1, '
     'interactive-widget=resizes-content">'
     '<link rel="stylesheet" href="/_paste/claude-web.css">'
+    '<link rel="icon" type="image/png" sizes="32x32" href="/_paste/icon-32.png">'
+    '<link rel="icon" type="image/png" sizes="192x192" href="/_paste/icon-192.png">'
     # The manifest sits behind the login, so the browser must send cookies for it.
     '<link rel="manifest" href="/_paste/manifest.webmanifest" crossorigin="use-credentials">'
     '<link rel="apple-touch-icon" href="/_paste/icon-180.png">'
@@ -32,6 +35,8 @@ SELF_CHECK = (
     "setTimeout(function(){location.reload();},1000*Math.pow(2,tries));}"
     "},2000);});</script>"
 )
+# ttyd's own favicon, replaced by the project icon above.
+TTYD_FAVICON = re.compile(r'<link rel="icon"[^>]*>')
 BODY_END = "</body>"
 # The page scripts reach the terminal through this global, set by ttyd's own script.
 TERMINAL_GLOBAL = "window.term="
@@ -45,6 +50,9 @@ def main():
     for anchor in (BODY_END, HEAD_END):
         if page.count(anchor) != 1:
             sys.exit("ttyd page layout changed: expected exactly one %s" % anchor)
+    if len(TTYD_FAVICON.findall(page)) != 1:
+        sys.exit("ttyd page layout changed: expected exactly one favicon link")
+    page = TTYD_FAVICON.sub("", page)
     if TERMINAL_GLOBAL not in page:
         sys.exit("ttyd page changed: it no longer sets window.term")
     page = page.replace(HEAD_END, HEAD_TAGS + HEAD_END).replace(BODY_END, SCRIPT_TAGS + SELF_CHECK + BODY_END)

@@ -7,7 +7,7 @@ import os
 import struct
 import zlib
 
-SIZES = [180, 192, 512]
+SIZES = [32, 180, 192, 512]
 BACKGROUND = (17, 17, 17)
 FOREGROUND = (232, 163, 61)
 SAMPLES = 3

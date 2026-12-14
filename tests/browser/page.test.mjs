@@ -455,3 +455,21 @@ test('should keep Menu, Keys and File in place while the key buttons open betwee
     await context.close();
   }
 });
+
+test('should use the project icon as the favicon', async () => {
+  const { page, context } = await openPage(browser);
+  const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel="icon"]')].map((link) => link.getAttribute('href')));
+  assert.deepEqual(icons, ['/_paste/icon-32.png', '/_paste/icon-192.png']);
+  for (const href of icons) {
+    const size = await page.evaluate(async (url) => {
+      const response = await fetch(url);
+      const image = await createImageBitmap(await response.blob());
+      return [response.status, response.headers.get('content-type'), image.width];
+    }, href);
+    assert.deepEqual(size.slice(0, 2), [200, 'image/png']);
+    assert.equal(size[2], Number(href.match(/icon-(\d+)/)[1]));
+  }
+  await page.goto(BASE_URL + '/_paste/idle.html');
+  assert.equal(await page.locator('link[rel="icon"]').count(), 2);
+  await context.close();
+});
