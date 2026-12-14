@@ -1,0 +1,67 @@
+# Hardening
+
+The page is a root shell. These steps keep it yours.
+
+[Back to the README](../README.md)
+
+## Hardening
+
+A password alone should not open a root shell. Checklist:
+
+- [ ] No published TCP port. The container runs with `network_mode: none`
+- [ ] The route requires a login and allows only your own account or an admin group
+- [ ] The route requires a second factor
+- [ ] The socket directory is readable only by root and the reverse proxy
+- [ ] The uploads directory is outside any network share
+
+### Session lifetime
+
+A browser that stays logged in is a standing root shell. Two layers limit that:
+
+**Auth proxy session.** In Authelia the timeouts belong to the session cookie, so they
+apply to every host under that cookie domain:
+
+```yaml
+session:
+  cookies:
+    - domain: example.com
+      authelia_url: https://auth.example.com
+      inactivity: 15m      # signed out after this long without a request
+      expiration: 4h       # signed out after this long, whatever happens
+      remember_me: -1      # no "remember me" on this cookie domain
+```
+
+An open terminal sends requests while it is connected, so `inactivity` alone does not end
+it. That is what the second layer is for.
+
+**Idle detach in the page.** Set `IDLE_MINUTES` on the container. After that many minutes
+without keyboard, pointer or terminal input the tab closes its connection and shows a
+"Terminal detached" page. The tmux session keeps running. `0` or unset turns it off.
+
+### Attach notification
+
+Set `ON_ATTACH` in `start.conf` to a command that sends you a message. It runs every time
+a browser tab attaches, with the login name in `CLAUDE_WEB_USER`. A message you did not
+cause means someone else is in your terminal. `start.conf.example` has ntfy and Telegram
+examples.
+
+### Second factor with Authelia
+
+Give the terminal host its own rule with `two_factor`, above any wider rule:
+
+```yaml
+access_control:
+  default_policy: deny
+  rules:
+    - domain: claude.example.com
+      subject: 'group:admins'
+      policy: two_factor
+```
+
+Then register a device for your account in the Authelia portal, under Settings:
+
+- **Passkey / security key (WebAuthn):** phishing resistant, one touch on a phone or laptop.
+- **One-time password (TOTP):** works with any authenticator app.
+
+Register the device before you switch the rule to `two_factor`, or the page locks you out
+until you do. SSH still works as the way back in.

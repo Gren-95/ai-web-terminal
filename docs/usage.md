@@ -1,0 +1,74 @@
+# Usage
+
+Day-to-day use of the page: sessions, files and notifications.
+
+[Back to the README](../README.md)
+
+## Sessions
+
+Every tab attaches to a tmux session on the host. Without an argument that is the default
+session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in tmux, and
+creates it on first use. Names may contain letters, digits and underscores.
+
+- The Sessions button lists the running sessions and opens or creates one.
+- `WORKDIR_<name>` in `start.conf` gives a named session its own working directory.
+- From SSH, attach to the same session with `tmux attach -t claude-web`.
+- Closing a tab never ends a session. End one by leaving Claude and the shell, or with
+  `tmux kill-session -t <name>`.
+
+## Phones
+
+- The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices. The
+  Keys button hides or shows them.
+- A− and A+ change the text size. Awake keeps the screen on, where the browser allows it.
+- Add the page to the home screen to run it fullscreen as an app.
+- The terminal shrinks to stay above the on-screen keyboard.
+
+## Uploads
+
+- Limit: 500 MB per file. Files older than `KEEP_DAYS` days (default 7) are removed on the
+  next upload.
+- Files are created with mode 600. Keep the uploads directory outside any network share:
+  on filesystems with inherited ACLs (ZFS or SMB share datasets) other users can be
+  granted access whatever the mode says. The server checks the directory at start and the
+  first uploaded file, and logs a warning if anyone but the owner can read them.
+- Saved as `paste-<time>-<random>-<name>`. Only letters, digits, `.`, `_` and `-` are
+  kept from the original name, because the path is typed into a root prompt.
+
+## Downloads
+
+The Get button asks for a path on the server and downloads that file. Only files inside
+the directories in `DOWNLOAD_ROOTS` are served (default: the uploads directory). Symlinks
+are resolved first, so a link that points outside is refused.
+
+Each directory must be mounted into the container at the same path as on the host. Ask
+Claude to copy or write a file into one of them, then fetch it. The direct link works too:
+`https://claude.example.com/_paste/get?path=/srv/exports/report.pdf`.
+
+## Notifications
+
+Long tasks should not need a watched tab. Two ways to hear about the end of one:
+
+**In the browser.** When the terminal rings its bell while the tab is in the background,
+the tab title gets a dot. Turn on the Notify button to also get a browser notification.
+Claude Code rings the bell when it finishes or needs input once its notification channel
+is set to the terminal bell (`/config` in Claude Code, Notifications).
+
+**As a push message.** Works with the browser closed. Add hooks to
+`~/.claude/settings.json` on the host. This example uses ntfy; any command works:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude finished' https://ntfy.sh/your-topic" } ] }
+    ],
+    "Notification": [
+      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude needs input' https://ntfy.sh/your-topic" } ] }
+    ]
+  }
+}
+```
+
+`Stop` runs each time Claude ends a turn, `Notification` when it waits for permission or
+input. The hooks apply to every Claude Code session of that user, including ones over SSH.
