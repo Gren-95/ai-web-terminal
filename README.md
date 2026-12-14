@@ -1,11 +1,42 @@
-# claude-web-terminal
+<p align="center">
+  <img src="web/icon-192.png" width="96" height="96" alt="claude-web-terminal icon: a terminal prompt">
+</p>
 
-Use Claude Code on your server from a browser, without SSH.
+<h1 align="center">claude-web-terminal</h1>
+
+<p align="center">Use Claude Code on your server from a browser, without SSH.</p>
+
+<p align="center">
+  <a href="https://github.com/Gren-95/claude-web-terminal/actions/workflows/ci.yml"><img src="https://github.com/Gren-95/claude-web-terminal/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Gren-95/claude-web-terminal" alt="Licence: GPL-3.0"></a>
+  <a href="https://github.com/Gren-95/claude-web-terminal/releases"><img src="https://img.shields.io/github/v/release/Gren-95/claude-web-terminal" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/ttyd-1.7.7-blue" alt="ttyd 1.7.7">
+  <img src="https://img.shields.io/badge/open%20ports-0-brightgreen" alt="No open ports">
+</p>
+
+![The terminal page in a desktop browser, with the tool bar below the terminal](docs/screenshot-desktop.png)
 
 A small Docker container serves a terminal page ([ttyd](https://github.com/tsl0922/ttyd)).
-Each browser tab attaches to one tmux session on the **host**, running `claude` as root.
+Each browser tab attaches to a tmux session on the **host**, running `claude` as root.
 Close the tab and the session keeps going. Open it again, on any device, and you are back
 where you left off.
+
+| Sessions | Phone |
+|---|---|
+| ![Session picker dialog listing three sessions](docs/screenshot-sessions.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+
+The screenshots show a plain shell in a test container. On a real install the terminal
+runs Claude Code.
+
+## Contents
+
+- [Warning](#warning)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Setup](#setup)
+- [Hardening](#hardening)
+- [Downloads](#downloads), [Notifications](#notifications), [Uploads](#uploads)
+- [Health](#health), [Updating](#updating), [Development](#development)
 
 ## Warning
 
@@ -294,4 +325,6 @@ image build on every push and pull request.
 
 ## Licence
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE).
+
+Security reports: see [SECURITY.md](SECURITY.md).
