@@ -8,3 +8,14 @@ SESSION=claude-web
 
 # Where the claude binary lives on the host, added to PATH.
 EXTRA_PATH=/root/.local/bin
+
+# Command run in the background each time a browser tab attaches. Use it as a cheap
+# intrusion alarm. It gets CLAUDE_WEB_USER (login name from the auth proxy) and
+# CLAUDE_WEB_SESSION in its environment. Single quotes keep the variables for run time.
+#
+# ntfy:
+# ON_ATTACH='curl -s -d "claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION" https://ntfy.sh/your-topic'
+#
+# Telegram (token and chat id in a root-only file that sets BOT_TOKEN and CHAT_ID):
+# ON_ATTACH='. /root/.config/claude-web-telegram.env; curl -s "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT_ID" --data-urlencode "text=claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION"'
+ON_ATTACH=
