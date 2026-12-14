@@ -29,6 +29,7 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones. Shown on
   touch devices, switched with the Keys button.
 - Text size buttons and an optional screen wake lock (Awake), remembered per browser.
+- Notification when Claude finishes or needs input, in the browser or as a push message.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.
@@ -46,7 +47,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `upload_server.py` | Saves uploaded files and returns the path |
-| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `web/` |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 
@@ -148,6 +149,34 @@ Then register a device for your account in the Authelia portal, under Settings:
 
 Register the device before you switch the rule to `two_factor`, or the page locks you out
 until you do. SSH still works as the way back in.
+
+## Notifications
+
+Long tasks should not need a watched tab. Two ways to hear about the end of one:
+
+**In the browser.** When the terminal rings its bell while the tab is in the background,
+the tab title gets a dot. Turn on the Notify button to also get a browser notification.
+Claude Code rings the bell when it finishes or needs input once its notification channel
+is set to the terminal bell (`/config` in Claude Code, Notifications).
+
+**As a push message.** Works with the browser closed. Add hooks to
+`~/.claude/settings.json` on the host. This example uses ntfy; any command works:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude finished' https://ntfy.sh/your-topic" } ] }
+    ],
+    "Notification": [
+      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude needs input' https://ntfy.sh/your-topic" } ] }
+    ]
+  }
+}
+```
+
+`Stop` runs each time Claude ends a turn, `Notification` when it waits for permission or
+input. The hooks apply to every Claude Code session of that user, including ones over SSH.
 
 ## Uploads
 
