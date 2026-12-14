@@ -7,6 +7,7 @@
 WORKDIR=/root
 SESSION=claude-web
 EXTRA_PATH=/root/.local/bin
+ON_ATTACH=
 CONF="$(dirname "$0")/start.conf"
 [ -f "$CONF" ] && . "$CONF"
 
@@ -24,5 +25,10 @@ if ! tmux has-session -t "$SESSION" 2>/dev/null; then
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD"
 	tmux set-option -t "$SESSION" mouse on
 	tmux set-option -t "$SESSION" history-limit 50000
+fi
+if [ -n "$ON_ATTACH" ]; then
+	# TTYD_USER is the login name the auth proxy passed to ttyd.
+	( CLAUDE_WEB_USER="${TTYD_USER:-unknown}" CLAUDE_WEB_SESSION="$SESSION" \
+		sh -c "$ON_ATTACH" >/dev/null 2>&1 & )
 fi
 exec tmux attach-session -t "$SESSION"
