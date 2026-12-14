@@ -1,3 +1,4 @@
 uploads/
 host/start.conf
 __pycache__/
+log/
