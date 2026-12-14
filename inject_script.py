@@ -21,6 +21,8 @@ HEAD_TAGS = (
     '<script src="/_paste/socket.js"></script>'
 )
 BODY_END = "</body>"
+# The page scripts reach the terminal through this global, set by ttyd's own script.
+TERMINAL_GLOBAL = "window.term="
 HEAD_END = "</head>"
 
 
@@ -31,6 +33,8 @@ def main():
     for anchor in (BODY_END, HEAD_END):
         if page.count(anchor) != 1:
             sys.exit("ttyd page layout changed: expected exactly one %s" % anchor)
+    if TERMINAL_GLOBAL not in page:
+        sys.exit("ttyd page changed: it no longer sets window.term")
     page = page.replace(HEAD_END, HEAD_TAGS + HEAD_END).replace(BODY_END, SCRIPT_TAGS + BODY_END)
     with open(target, "w", encoding="utf-8") as handle:
         handle.write(page)
