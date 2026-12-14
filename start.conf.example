@@ -1,0 +1,10 @@
+# Settings for start.sh. Copy to start.conf (not tracked by git) and edit.
+
+# Directory Claude Code starts in.
+WORKDIR=/root
+
+# tmux session name. Attach from SSH with: tmux attach -t claude-web
+SESSION=claude-web
+
+# Where the claude binary lives on the host, added to PATH.
+EXTRA_PATH=/root/.local/bin

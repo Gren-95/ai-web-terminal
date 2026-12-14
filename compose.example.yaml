@@ -1,0 +1,46 @@
+# Example deployment. Replace /srv/claude-web with the path of this repository on the
+# host, /srv/proxy-sockets with a directory your reverse proxy can read, and the origin
+# with the public URL of the page.
+services:
+  claude-web:
+    build:
+      context: /srv/claude-web
+    image: claude-web:latest
+    container_name: claude-web
+    restart: unless-stopped
+    # The terminal must reach the host: host PID namespace + privileged for nsenter.
+    pid: host
+    privileged: true
+    # No network at all. The only way in is the unix sockets below.
+    network_mode: none
+    environment:
+      UPLOAD_DIR: /srv/claude-web/uploads
+      ALLOWED_ORIGIN: https://claude.example.com
+    volumes:
+      - /srv/proxy-sockets:/sock
+      # Same path inside and outside, so the path typed into the terminal is valid on the host.
+      - /srv/claude-web/uploads:/srv/claude-web/uploads
+    command:
+      - ttyd
+      - -W
+      - -O
+      - -H
+      - Remote-User
+      - -I
+      - /opt/claude-web/index.html
+      - -i
+      - /sock/ttyd.sock
+      - -t
+      - fontSize=15
+      - -t
+      - disableLeaveAlert=true
+      - nsenter
+      - -t
+      - "1"
+      - -m
+      - -u
+      - -i
+      - -n
+      - -p
+      - --
+      - /srv/claude-web/start.sh

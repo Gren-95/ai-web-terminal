@@ -1,0 +1,94 @@
+# claude-web-terminal
+
+Use Claude Code on your server from a browser, without SSH.
+
+A small Docker container serves a terminal page ([ttyd](https://github.com/tsl0922/ttyd)).
+Each browser tab attaches to one tmux session on the **host**, running `claude` as root.
+Close the tab and the session keeps going. Open it again, on any device, and you are back
+where you left off.
+
+## Warning
+
+This page is a root shell on your server. Anyone who can open it owns the machine.
+
+- Never publish a TCP port for it. The container has no network on purpose.
+- Put it behind a reverse proxy that requires a login (Authelia, Authentik, or similar),
+  and limit it to your own account.
+- Use a second factor.
+
+## Features
+
+- Persistent tmux session in its own systemd scope. It survives container restarts.
+- No TCP port. ttyd and the upload endpoint listen on unix sockets that only the reverse
+  proxy can read.
+- Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
+- Upload any file by drag and drop or with the File button. The saved path is typed into
+  the prompt.
+- ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
+  upload endpoint also checks the `Origin` header.
+
+## How it works
+
+```
+browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host tmux -> claude
+                                       -> unix socket -> upload_server.py -> uploads/
+```
+
+| File | Role |
+|---|---|
+| `Dockerfile` | Alpine image with ttyd. Adds `paste.js` to ttyd's page at build time |
+| `entrypoint.sh` | Starts the upload endpoint next to ttyd |
+| `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
+| `upload_server.py` | Saves uploaded files and returns the path |
+| `paste.js` | Browser side: paste, drop, File button, Ctrl+V handling |
+| `inject_script.py` | Build step that adds the script tag to ttyd's page |
+
+## Requirements
+
+- Linux host with Docker, systemd and tmux
+- Claude Code installed and logged in for root on the host
+- A reverse proxy with forward auth that sets a `Remote-User` header
+
+## Setup
+
+1. Clone this repository on the host, for example to `/srv/claude-web`.
+2. Copy `start.conf.example` to `start.conf` and set the working directory.
+3. Create the uploads directory: `mkdir -m 700 uploads`.
+4. Build the image: `docker build -t claude-web:latest .`
+5. Start the container. See `compose.example.yaml` and replace the example paths.
+6. Add the reverse proxy route.
+
+### Caddy with Authelia
+
+The socket directory from the compose file must be mounted into the Caddy container
+(here as `/sockets`).
+
+```
+claude.example.com {
+	@upload path /_paste/*
+	route {
+		forward_auth authelia:9091 {
+			uri /api/authz/forward-auth
+			copy_headers Remote-User
+		}
+		reverse_proxy @upload unix//sockets/paste.sock
+		reverse_proxy unix//sockets/ttyd.sock
+	}
+}
+```
+
+Keep everything inside one `route` block. Caddy runs `handle` blocks before `route`, so
+a nested `handle` would skip the login.
+
+## Uploads
+
+- Limit: 500 MB per file. Files older than 7 days are removed on the next upload.
+- Saved as `paste-<time>-<random>-<name>`. Only letters, digits, `.`, `_` and `-` are
+  kept from the original name, because the path is typed into a root prompt.
+
+## Updating
+
+Rebuild the image and recreate the container. The tmux session is not affected.
+
+The injected page is tied to the ttyd version in the image. If ttyd changes its page
+layout, the build stops with an error instead of producing a broken page.

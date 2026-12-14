@@ -1,0 +1,15 @@
+# Web terminal for Claude Code running as root on the Docker host.
+# ttyd serves a terminal on a unix socket (no TCP port); each browser tab runs
+# start.sh in the HOST namespaces via nsenter, which attaches to a host tmux session.
+# upload_server.py (second unix socket) takes pasted and uploaded files; paste.js is added to
+# ttyd's page at build time and served as /opt/claude-web/index.html (ttyd -I).
+FROM alpine:3.22
+RUN apk add --no-cache ttyd util-linux tini python3 curl
+COPY upload_server.py paste.js inject_script.py entrypoint.sh /opt/claude-web/
+RUN chmod 755 /opt/claude-web/entrypoint.sh \
+ && (ttyd -i /tmp/build.sock true & ) \
+ && sleep 2 \
+ && curl -sf --compressed --unix-socket /tmp/build.sock http://ttyd/ -o /tmp/ttyd-index.html \
+ && python3 /opt/claude-web/inject_script.py /tmp/ttyd-index.html /opt/claude-web/index.html \
+ && pkill ttyd; rm -f /tmp/build.sock /tmp/ttyd-index.html; test -s /opt/claude-web/index.html
+ENTRYPOINT ["/sbin/tini", "--", "/opt/claude-web/entrypoint.sh"]
