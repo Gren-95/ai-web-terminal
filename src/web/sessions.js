@@ -1,4 +1,5 @@
-// Session picker: lists the running tmux sessions and opens or creates one.
+// Session picker: lists the running tmux sessions, opens or creates one, and can rename
+// or end them.
 // A session is chosen by the page URL: /?arg=name (no arg = the default session).
 (function () {
   'use strict';
@@ -13,24 +14,85 @@
     return name ? '/?arg=' + encodeURIComponent(name) : '/';
   }
 
+  function describeAge(seconds) {
+    if (seconds < 90) {
+      return 'active just now';
+    }
+    if (seconds < 5400) {
+      return 'active ' + Math.round(seconds / 60) + ' min ago';
+    }
+    if (seconds < 129600) {
+      return 'active ' + Math.round(seconds / 3600) + ' h ago';
+    }
+    return 'active ' + Math.round(seconds / 86400) + ' days ago';
+  }
+
   function describe(session) {
-    var label = session.name || DEFAULT_LABEL;
     var tabs = session.attached === 1 ? '1 tab' : session.attached + ' tabs';
-    return label + ' (' + tabs + ' attached)';
+    var age = describeAge(Date.now() / 1000 - session.activity);
+    return tabs + ' attached, ' + age + ', in ' + session.path;
+  }
+
+  async function change(action, body, doneText) {
+    var message = 'Could not reach the server. Reload the page and try again.';
+    try {
+      var response = await fetch('/_paste/sessions/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        credentials: 'same-origin'
+      });
+      var result = await response.json();
+      window.claudeWeb.showNotice(result.success ? doneText : result.error.message, !result.success);
+    } catch (error) {
+      window.claudeWeb.showNotice(message, true);
+    }
+    refresh();
+  }
+
+  function makeAction(iconName, label, onClick) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.appendChild(window.claudeWeb.icon(iconName));
+    button.addEventListener('click', onClick);
+    return button;
   }
 
   function showSessions(sessions) {
     list.textContent = '';
     sessions.forEach(function (session) {
+      var label = session.name || DEFAULT_LABEL;
       var item = document.createElement('li');
       var link = document.createElement('a');
+      var name = document.createElement('span');
+      var detail = document.createElement('span');
       link.href = sessionUrl(session.name);
-      link.textContent = describe(session);
+      name.className = 'cw-session-name';
+      name.textContent = label;
+      detail.className = 'cw-session-detail';
+      detail.textContent = describe(session);
       if (session.name === currentName) {
         link.setAttribute('aria-current', 'page');
-        link.textContent += ', this tab';
+        name.textContent += ' (this tab)';
       }
+      link.appendChild(name);
+      link.appendChild(detail);
       item.appendChild(link);
+      if (session.name) {
+        item.appendChild(makeAction('text', 'Rename session ' + label, function () {
+          var newName = window.prompt('New name for session ' + label + ' (letters, digits, underscores):');
+          if (newName) {
+            change('rename', { name: session.name, newName: newName.trim() }, 'Session renamed.');
+          }
+        }));
+      }
+      item.appendChild(makeAction('close', 'End session ' + label, function () {
+        if (window.confirm('End session ' + label + '? Everything running in it stops.')) {
+          change('end', { name: session.name }, 'Session ended.');
+        }
+      }));
       list.appendChild(item);
     });
   }

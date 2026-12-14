@@ -10,7 +10,8 @@ Every tab attaches to a tmux session on the host. Without an argument that is th
 session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in tmux, and
 creates it on first use. Names may contain letters, digits and underscores.
 
-- Sessions in the menu lists the running sessions and opens or creates one.
+- Sessions in the menu lists the running sessions with their working directory and last
+  activity, opens or creates one, and can rename or end them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with

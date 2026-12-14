@@ -1,14 +1,17 @@
 # Stand-in for the real reverse proxy in the browser tests: every request is "signed in"
-# as tester. The session list is canned, because the rig has no host tmux.
+# as tester. The session list and session changes are canned, because the rig has
+# no host tmux.
 {
 	auto_https off
 }
 :8080 {
 	@paste path /_paste/*
 	@sessions path /_paste/sessions.json
+	@session_change path /_paste/sessions/end /_paste/sessions/rename
 	route {
 		request_header Remote-User tester
-		respond @sessions `{"success": true, "sessions": [{"name": "", "attached": 1}, {"name": "blog", "attached": 0}, {"name": "other", "attached": 2}]}` 200
+		respond @sessions `{"success": true, "sessions": [{"name": "", "attached": 1, "activity": 1700000000, "path": "/srv"}, {"name": "blog", "attached": 0, "activity": 1700000000, "path": "/srv/blog"}, {"name": "other", "attached": 2, "activity": 1700000000, "path": "/srv"}]}` 200
+		respond @session_change `{"success": true}` 200
 		reverse_proxy @paste unix//sock/paste.sock
 		reverse_proxy unix//sock/ttyd.sock
 	}

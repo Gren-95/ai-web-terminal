@@ -37,6 +37,7 @@ UPLOAD_ROOTS = [os.path.realpath(root) for root in
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
+MAX_JSON_BYTES = 1024
 LIST_TIMEOUT_SECONDS = 5
 MAX_LISTED_ENTRIES = 2000
 MAX_ZIP_BYTES = int(os.environ.get("MAX_ZIP_MB", "2048")) * 1024 * 1024
@@ -245,14 +246,23 @@ def page_config():
 
 def list_sessions():
     """Ask start.sh on the host for the running sessions."""
-    result = subprocess.run(HOST_NAMESPACES + [START_SCRIPT, "--list"], capture_output=True,
-                            text=True, timeout=LIST_TIMEOUT_SECONDS, check=True)
+    result = run_start_script("--list")
     sessions = []
     for line in result.stdout.splitlines():
-        name, _, attached = line.partition("\t")
-        if SESSION_NAME.match(name) and attached.isdigit():
-            sessions.append({"name": name, "attached": int(attached)})
+        fields = line.split("\t", 3)
+        if len(fields) != 4:
+            continue
+        name, attached, activity, path = fields
+        if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit():
+            sessions.append({"name": name, "attached": int(attached),
+                             "activity": int(activity), "path": path})
     return sessions
+
+
+def run_start_script(*arguments):
+    """Run start.sh on the host. Raises CalledProcessError if it reports a failure."""
+    return subprocess.run(HOST_NAMESPACES + [START_SCRIPT] + list(arguments), capture_output=True,
+                          text=True, timeout=LIST_TIMEOUT_SECONDS, check=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -430,16 +440,64 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return os.path.join(folder, name)
 
+    def read_json_body(self):
+        """The request body as a dict, or None (error already sent) if it is not usable."""
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 < length <= MAX_JSON_BYTES:
+                raise ValueError("unexpected length")
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError("not an object")
+        except ValueError:
+            self.send_failure(400, "bad_request", "The request could not be read.")
+            return None
+        return body
+
+    def change_session(self, action):
+        """End or rename a session through start.sh on the host."""
+        body = self.read_json_body()
+        if body is None:
+            return
+        name = body.get("name")
+        new_name = body.get("newName")
+        is_name_valid = isinstance(name, str) and SESSION_NAME.match(name)
+        if action == "rename":
+            is_new_valid = isinstance(new_name, str) and new_name and SESSION_NAME.match(new_name)
+            is_name_valid = is_name_valid and name and is_new_valid
+        if not START_SCRIPT or not is_name_valid:
+            self.send_failure(400, "bad_name", "Session names may only contain letters, digits "
+                              "and underscores, at most 32.")
+            return
+        arguments = ["--kill", name] if action == "end" else ["--rename", name, new_name]
+        try:
+            run_start_script(*arguments)
+        except (subprocess.SubprocessError, OSError) as error:
+            print("session %s failed: %r" % (action, error), file=sys.stderr, flush=True)
+            self.send_failure(409, "session_failed", "The session could not be changed. It may "
+                              "be gone, or the new name may be taken.")
+            return
+        self.send_json(200, {"success": True})
+
     def do_POST(self):
-        if self.path != "/_paste/upload":
+        routes = {"/_paste/upload": "upload", "/_paste/sessions/end": "end",
+                  "/_paste/sessions/rename": "rename"}
+        action = routes.get(self.path)
+        if action is None:
             self.send_failure(404, "not_found", "Not found.")
             return
         if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
             return
         if self.headers.get("Origin") != ALLOWED_ORIGIN:
-            self.send_failure(403, "bad_origin", "Upload refused.")
+            self.send_failure(403, "bad_origin", "Request refused.")
             return
+        if action == "upload":
+            self.receive_upload()
+        else:
+            self.change_session(action)
+
+    def receive_upload(self):
         try:
             length = int(self.headers.get("Content-Length", ""))
         except ValueError:

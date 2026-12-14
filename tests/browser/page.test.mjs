@@ -172,3 +172,30 @@ test('should apply sticky Ctrl and Alt to the next typed character only', async 
   await page.click('#cw-bar button[aria-label="Control C"]');
   await context.close();
 });
+
+test('should show session details and send rename and end requests', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  await menuEntry(page, 'Sessions').click();
+  await page.waitForSelector('#cw-sessions[open] li a');
+  const details = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions .cw-session-detail')].map((e) => e.textContent));
+  assert.match(details[1], /^0 tabs attached, active \d+ days ago, in \/srv\/blog$/);
+  assert.equal(await page.locator('#cw-sessions button[aria-label="Rename session default"]').count(), 0);
+
+  page.once('dialog', (dialog) => dialog.accept('notes_2'));
+  const [rename] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/_paste/sessions/rename')),
+    page.click('#cw-sessions button[aria-label="Rename session blog"]')
+  ]);
+  assert.deepEqual(rename.postDataJSON(), { name: 'blog', newName: 'notes_2' });
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.click('#cw-sessions button[aria-label="End session other"]');
+  page.once('dialog', (dialog) => dialog.accept());
+  const [end] = await Promise.all([
+    page.waitForRequest((request) => request.url().endsWith('/_paste/sessions/end')),
+    page.click('#cw-sessions button[aria-label="End session other"]')
+  ]);
+  assert.deepEqual(end.postDataJSON(), { name: 'other' });
+  await context.close();
+});
