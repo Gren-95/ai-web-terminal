@@ -48,6 +48,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `Dockerfile` | Alpine image with ttyd. Adds the scripts in `web/` to ttyd's page at build time |
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
+| `healthcheck.sh` | Container health check: both sockets must answer |
 | `upload_server.py` | Saves uploaded files and returns the path |
 | `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `web/` |
@@ -200,6 +201,12 @@ input. The hooks apply to every Claude Code session of that user, including ones
   first uploaded file, and logs a warning if anyone but the owner can read them.
 - Saved as `paste-<time>-<random>-<name>`. Only letters, digits, `.`, `_` and `-` are
   kept from the original name, because the path is typed into a root prompt.
+
+## Health
+
+The image has a health check that requests both sockets every 30 seconds. `docker ps`
+shows `healthy` or `unhealthy`, and `docker inspect --format '{{json .State.Health}}' claude-web`
+gives the reason. If ttyd listens on another socket path, set `TTYD_SOCKET` to match.
 
 ## Updating
 
