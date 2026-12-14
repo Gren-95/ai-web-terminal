@@ -30,6 +30,7 @@ This page is a root shell on your server. Anyone who can open it owns the machin
   touch devices, switched with the Keys button.
 - Text size buttons and an optional screen wake lock (Awake), remembered per browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.
+- Reconnects by itself after a container restart, a network change or phone sleep.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
 - Download a file from the server with the Get button, from directories you allow.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
@@ -48,7 +49,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `entrypoint.sh` | Starts the upload endpoint next to ttyd |
 | `start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `upload_server.py` | Saves uploaded files and returns the path |
-| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, download, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `web/` | Browser side: shared helpers, tool bar and phone keys, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `web/` |
 | `inject_script.py` | Build step that adds the script tag to ttyd's page |
 
