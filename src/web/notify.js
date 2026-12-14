@@ -52,7 +52,7 @@
   if (!hasNotifications) {
     return;
   }
-  window.claudeWeb.menu.addToggle('Notify me on the terminal bell', isWanted, async function (isOn) {
+  window.claudeWeb.menu.addToggle('Notify me on the terminal bell', 'bell', isWanted, async function (isOn) {
     isWanted = isOn && (await Notification.requestPermission()) === 'granted';
     if (isOn && !isWanted) {
       window.claudeWeb.showNotice('Notifications are blocked for this site in the browser settings.', true);

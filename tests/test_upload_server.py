@@ -131,6 +131,63 @@ class DownloadPathTest(unittest.TestCase):
         self.assertIsNone(upload_server.resolve_download(path))
 
 
+class ListDirectoryTest(unittest.TestCase):
+    def setUp(self):
+        self.root = os.path.realpath(UPLOAD_DIR)
+        self.folder = os.path.join(self.root, "browse")
+        os.makedirs(os.path.join(self.folder, "Zeta"), exist_ok=True)
+        os.makedirs(os.path.join(self.folder, "alpha"), exist_ok=True)
+        for name, content in (("b.txt", "12345"), ("A.txt", "1")):
+            with open(os.path.join(self.folder, name), "w") as handle:
+                handle.write(content)
+
+    def names(self, listing):
+        return [entry["name"] for entry in listing["entries"]]
+
+    def test_should_list_download_directories_when_path_is_empty(self):
+        listing = upload_server.list_directory("")
+        self.assertIsNone(listing["parent"])
+        self.assertEqual([entry["path"] for entry in listing["entries"]], upload_server.DOWNLOAD_ROOTS)
+
+    def test_should_list_folders_first_then_files_ignoring_case(self):
+        listing = upload_server.list_directory(self.folder)
+        self.assertEqual(self.names(listing), ["alpha", "Zeta", "A.txt", "b.txt"])
+        self.assertEqual(listing["parent"], self.root)
+
+    def test_should_report_size_for_files(self):
+        listing = upload_server.list_directory(self.folder)
+        sizes = {entry["name"]: entry.get("size") for entry in listing["entries"]}
+        self.assertEqual(sizes["b.txt"], 5)
+        self.assertIsNone(sizes["alpha"])
+
+    def test_should_point_parent_of_root_at_the_directory_list(self):
+        self.assertEqual(upload_server.list_directory(self.root)["parent"], "")
+
+    def test_should_refuse_folder_outside_roots(self):
+        self.assertIsNone(upload_server.list_directory("/etc"))
+        self.assertIsNone(upload_server.list_directory(WORK_DIR))
+        self.assertIsNone(upload_server.list_directory(os.path.join(self.folder, "..", "..", "..")))
+
+    def test_should_refuse_file_and_relative_path(self):
+        self.assertIsNone(upload_server.list_directory(os.path.join(self.folder, "b.txt")))
+        self.assertIsNone(upload_server.list_directory("browse"))
+
+    def test_should_leave_out_links_that_lead_outside(self):
+        outside = os.path.join(WORK_DIR, "outside-dir")
+        os.makedirs(outside, exist_ok=True)
+        for name, target in (("escape", outside), ("shadow", "/etc/shadow"), ("dangling", "/nonexistent")):
+            link = os.path.join(self.folder, name)
+            os.symlink(target, link)
+            self.addCleanup(os.unlink, link)
+        self.assertEqual(self.names(upload_server.list_directory(self.folder)), ["alpha", "Zeta", "A.txt", "b.txt"])
+
+    def test_should_mark_listing_truncated_when_over_limit(self):
+        with mock.patch.object(upload_server, "MAX_LISTED_ENTRIES", 2):
+            listing = upload_server.list_directory(self.folder)
+        self.assertEqual(len(listing["entries"]), 2)
+        self.assertTrue(listing["isTruncated"])
+
+
 class AclTest(unittest.TestCase):
     @staticmethod
     def acl(*entries):
@@ -310,6 +367,22 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertEqual(response.getheader("Content-Length"), "5")
         self.assertEqual(data, b"")
+
+    def test_should_list_folder_when_signed_in(self):
+        response, data = self.request("GET", "/_paste/list.json?path=", headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 200)
+        result = json.loads(data)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["entries"][0]["path"], os.path.realpath(UPLOAD_DIR))
+
+    def test_should_refuse_listing_without_login_header(self):
+        response, _ = self.request("GET", "/_paste/list.json?path=")
+        self.assertEqual(response.status, 401)
+
+    def test_should_refuse_listing_outside_roots(self):
+        response, data = self.request("GET", "/_paste/list.json?path=/etc", headers={"Remote-User": "tester"})
+        self.assertEqual(response.status, 404)
+        self.assertFalse(json.loads(data)["success"])
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):

@@ -18,7 +18,7 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 | `host/start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `src/healthcheck.sh` | Container health check: both sockets must answer |
 | `src/upload_server.py` | Saves uploaded files and returns the path |
-| `src/web/` | Browser side: shared helpers, tool bar and phone keys, menu, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `src/web/` | Browser side: shared helpers, tool bar and phone keys, menu, icons, file browser, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `src/web/` |
 | `tests/` | Tests for `upload_server.py` |
 | `src/inject_script.py` | Build step that adds the script tag to ttyd's page |

@@ -37,12 +37,16 @@ creates it on first use. Names may contain letters, digits and underscores.
 
 ## Downloads
 
-Get a file from the server, in the menu, asks for a path on the server and downloads that file. Only files inside
-the directories in `DOWNLOAD_ROOTS` are served (default: the uploads directory). Symlinks
-are resolved first, so a link that points outside is refused.
+Get a file from the server, in the menu, opens a file browser. It starts at the download
+directories; open folders, go up, and click a file to download it. A path can also be
+typed.
 
-Each directory must be mounted into the container at the same path as on the host. Ask
-Claude to copy or write a file into one of them, then fetch it. The direct link works too:
+Only files inside the directories in `DOWNLOAD_ROOTS` are shown and served (default: the
+uploads directory). Links are resolved first, so one that points outside is hidden and
+refused.
+
+Each directory must be mounted into the container at the same path as on the host; a
+read-only mount is enough. The direct link works too:
 `https://claude.example.com/_paste/get?path=/srv/exports/report.pdf`.
 
 ## Notifications

@@ -33,6 +33,7 @@ START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 LIST_TIMEOUT_SECONDS = 5
+MAX_LISTED_ENTRIES = 2000
 URL_PREFIX = "/_paste/"
 WEB_FILE_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]*$")
 CONTENT_TYPES = {
@@ -131,15 +132,60 @@ def prune_old_uploads():
             os.unlink(entry.path)
 
 
-def resolve_download(requested):
-    """Return the real path of a downloadable file, or None if it is not allowed."""
+def resolve_inside_roots(requested):
+    """Return the real path if it lies inside a download directory, else None."""
     if not requested.startswith("/"):
         return None
     real = os.path.realpath(requested)
     is_inside_root = any(os.path.commonpath([real, root]) == root for root in DOWNLOAD_ROOTS)
-    if not is_inside_root or not os.path.isfile(real):
+    return real if is_inside_root else None
+
+
+def resolve_download(requested):
+    """Return the real path of a downloadable file, or None if it is not allowed."""
+    real = resolve_inside_roots(requested)
+    if real is None or not os.path.isfile(real):
         return None
     return real
+
+
+def describe_entry(directory, name):
+    """Listing entry for one name in a directory, or None if it must not be shown."""
+    try:
+        name.encode("utf-8")
+        path = os.path.join(directory, name)
+        target = resolve_inside_roots(path)
+        if target is None:
+            return None
+        info = os.stat(target)
+    except (OSError, UnicodeEncodeError):
+        return None
+    if stat.S_ISDIR(info.st_mode):
+        return {"name": name, "path": path, "type": "dir"}
+    if stat.S_ISREG(info.st_mode):
+        return {"name": name, "path": path, "type": "file", "size": info.st_size,
+                "modified": int(info.st_mtime)}
+    return None
+
+
+def list_directory(requested):
+    """Folders and files of a directory inside the download directories.
+
+    An empty path lists the download directories themselves. Returns None if the path is
+    not an allowed directory. Links that lead outside are left out.
+    """
+    if requested == "":
+        roots = [{"name": root, "path": root, "type": "dir"} for root in DOWNLOAD_ROOTS]
+        return {"path": "", "parent": None, "entries": roots, "isTruncated": False}
+    real = resolve_inside_roots(requested)
+    if real is None or not os.path.isdir(real):
+        return None
+    entries = [entry for entry in (describe_entry(real, name) for name in os.listdir(real))
+               if entry is not None]
+    entries.sort(key=lambda entry: (entry["type"] != "dir", entry["name"].lower()))
+    parent = "" if real in DOWNLOAD_ROOTS else os.path.dirname(real)
+    return {"path": real, "parent": parent, "entries": entries[:MAX_LISTED_ENTRIES],
+            "isTruncated": len(entries) > MAX_LISTED_ENTRIES}
 
 
 def page_config():
@@ -222,6 +268,20 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
 
+    def send_listing(self, query):
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        requested = urllib.parse.parse_qs(query).get("path", [""])[0]
+        try:
+            listing = list_directory(requested)
+        except OSError:
+            listing = None
+        if listing is None:
+            self.send_failure(404, "not_found", "No such folder in a download directory.")
+            return
+        self.send_json(200, dict(listing, success=True))
+
     def send_sessions(self):
         try:
             sessions = list_sessions()
@@ -247,6 +307,9 @@ class Handler(BaseHTTPRequestHandler):
         name = route[len(URL_PREFIX):]
         if name == "get":
             self.send_download(url.query, with_body=True)
+            return
+        if name == "list.json":
+            self.send_listing(url.query)
             return
         if name == "config.json":
             self.send_json(200, page_config())

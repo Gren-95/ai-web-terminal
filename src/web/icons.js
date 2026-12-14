@@ -1,0 +1,36 @@
+// Small symbolic icons (single colour, drawn with the text colour). Use claudeWeb.icon(name)
+// to get an SVG element; it is decorative, so the text next to it stays the label.
+(function () {
+  'use strict';
+
+  var SVG = 'http://www.w3.org/2000/svg';
+  var PATHS = {
+    folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+    file: 'M6 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M14 3v4h4',
+    up: 'M12 19V5 M6 11l6-6 6 6',
+    menu: 'M4 7h16 M4 12h16 M4 17h16',
+    upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
+    download: 'M12 4v12 M7 11l5 5 5-5 M4 20h16',
+    sessions: 'M4 5h12v10H4z M8 15v4h12V9h-4',
+    text: 'M4 19L9 6l5 13 M6 14h6 M18 9v6 M15 12h6',
+    keyboard: 'M3 7h18v10H3z M7 11h.01 M11 11h.01 M15 11h.01 M8 14h8',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z M10 20a2 2 0 0 0 4 0',
+    screen: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M12 2v2 M12 20v2 M2 12h2 M20 12h2 ' +
+      'M5 5l1.5 1.5 M17.5 17.5L19 19 M5 19l1.5-1.5 M17.5 6.5L19 5',
+    close: 'M6 6l12 12 M18 6L6 18'
+  };
+
+  function icon(name) {
+    var svg = document.createElementNS(SVG, 'svg');
+    var path = document.createElementNS(SVG, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'cw-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    path.setAttribute('d', PATHS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  window.claudeWeb.icon = icon;
+})();

@@ -18,7 +18,7 @@
     window.localStorage.setItem(FONT_SETTING, String(clamped));
   }
 
-  menu.addStepper('Text size', 'Smaller text', 'Larger text', function (step) {
+  menu.addStepper('Text size', 'text', 'Smaller text', 'Larger text', function (step) {
     if (window.term) {
       setFontSize(window.term, window.term.options.fontSize + step);
     }
@@ -30,7 +30,7 @@
     }
   });
 
-  menu.addToggle('Key buttons (Esc, Tab, arrows)', bar.areKeysShown(), function (isOn) {
+  menu.addToggle('Key buttons (Esc, Tab, arrows)', 'keyboard', bar.areKeysShown(), function (isOn) {
     bar.setKeysShown(isOn);
   });
 
@@ -54,7 +54,7 @@
   }
 
   var isWanted = window.localStorage.getItem(WAKE_SETTING) === 'on';
-  menu.addToggle('Keep the screen on', isWanted, function (isOn) {
+  menu.addToggle('Keep the screen on', 'screen', isWanted, function (isOn) {
     isWanted = isOn;
     window.localStorage.setItem(WAKE_SETTING, isOn ? 'on' : 'off');
     if (isOn) {

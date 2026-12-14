@@ -16,7 +16,8 @@
   var close = document.createElement('button');
   close.type = 'button';
   close.className = 'cw-menu-close';
-  close.textContent = 'Close';
+  close.appendChild(window.claudeWeb.icon('close'));
+  close.appendChild(document.createTextNode('Close'));
   close.addEventListener('click', function () { dialog.close(); });
 
   dialog.appendChild(title);
@@ -36,12 +37,17 @@
     return label;
   }
 
+  function fill(item, label, iconName) {
+    item.appendChild(window.claudeWeb.icon(iconName));
+    item.appendChild(makeLabel(label));
+  }
+
   // An entry that closes the menu and then does something, such as opening a dialog.
-  function addAction(label, onClick) {
+  function addAction(label, iconName, onClick) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'cw-menu-item';
-    button.appendChild(makeLabel(label));
+    fill(button, label, iconName);
     button.addEventListener('click', function () {
       dialog.close();
       onClick();
@@ -51,14 +57,14 @@
 
   // An on/off entry. onChange gets the wanted state and may return (or resolve to) the
   // state that actually took effect, for example when the browser refuses a permission.
-  function addToggle(label, isOn, onChange) {
+  function addToggle(label, iconName, isOn, onChange) {
     var button = document.createElement('button');
     var state = document.createElement('span');
     button.type = 'button';
     button.className = 'cw-menu-item';
     button.setAttribute('role', 'switch');
     state.className = 'cw-menu-state';
-    button.appendChild(makeLabel(label));
+    fill(button, label, iconName);
     button.appendChild(state);
 
     function show(isNowOn) {
@@ -75,12 +81,12 @@
   }
 
   // An entry with a minus and a plus button, such as the text size.
-  function addStepper(label, lessName, moreName, onStep) {
+  function addStepper(label, iconName, lessName, moreName, onStep) {
     var row = document.createElement('div');
     row.className = 'cw-menu-item cw-menu-stepper';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', label);
-    row.appendChild(makeLabel(label));
+    fill(row, label, iconName);
     [[lessName, '−', -1], [moreName, '+', 1]].forEach(function (step) {
       var button = document.createElement('button');
       button.type = 'button';
@@ -95,7 +101,7 @@
 
   window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
     dialog.showModal();
-  });
+  }, 'menu');
 
   window.claudeWeb.menu = {
     addAction: addAction,
