@@ -384,3 +384,50 @@ test('should keep the menu a single column on desktop', async () => {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).display), 'flex');
   await context.close();
 });
+
+test('should move the tool bar above the terminal when switched on, and remember it', async () => {
+  const { page, context } = await openPage(browser);
+  const layout = () => page.evaluate(() => {
+    const bar = document.getElementById('cw-bar').getBoundingClientRect();
+    const terminal = document.getElementById('terminal-container').getBoundingClientRect();
+    return { barTop: bar.top, barBottom: bar.bottom, terminalTop: terminal.top, terminalBottom: terminal.bottom, rows: window.term.rows };
+  });
+  const below = await layout();
+  assert.equal(below.terminalTop, 0);
+  assert.equal(below.barTop, below.terminalBottom);
+  await openMenu(page);
+  await menuEntry(page, 'Tool bar above').click();
+  await closeMenu(page);
+  const above = await layout();
+  assert.equal(above.barTop, 0);
+  assert.equal(above.terminalTop, above.barBottom);
+  assert.equal(above.terminalBottom, 600);
+  assert.equal(above.rows, below.rows);
+  await typeLine(page, 'echo still-$((40+2))');
+  assert.match(await screenText(page), /still-42/);
+  await page.reload();
+  await page.waitForFunction(() => window.term && document.querySelector('button[aria-label="Open the menu"]'));
+  await page.waitForTimeout(700);
+  assert.equal((await layout()).barTop, 0);
+  await context.close();
+});
+
+test('should put Menu and File at opposite ends when the key buttons are hidden', async () => {
+  const { page, context } = await openPage(browser);
+  const ends = () => page.evaluate(() => {
+    const box = (label) => document.querySelector(`#cw-bar button[aria-label${label}]`).getBoundingClientRect();
+    const menu = box('="Open the menu"');
+    const file = box('^="Upload a file"');
+    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right, gap: file.left - menu.right };
+  });
+  const apart = await ends();
+  assert.ok(apart.menuLeft < 20 && apart.fileRight < 20, JSON.stringify(apart));
+  assert.ok(apart.gap > 500);
+  await openMenu(page);
+  await menuEntry(page, 'Key buttons').click();
+  await closeMenu(page);
+  const together = await ends();
+  assert.ok(together.gap < 20, JSON.stringify(together));
+  assert.ok(together.fileRight < 20);
+  await context.close();
+});
