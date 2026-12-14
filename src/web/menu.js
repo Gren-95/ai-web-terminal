@@ -1,0 +1,105 @@
+// Menu button and its modal. Other scripts add their entries with claudeWeb.menu, so the
+// tool bar itself stays short: key buttons, File and Menu.
+(function () {
+  'use strict';
+
+  var dialog = document.createElement('dialog');
+  dialog.id = 'cw-menu';
+  dialog.className = 'cw-dialog';
+  dialog.setAttribute('aria-labelledby', 'cw-menu-title');
+
+  var title = document.createElement('h2');
+  title.id = 'cw-menu-title';
+  title.textContent = 'Menu';
+  var list = document.createElement('div');
+  list.className = 'cw-menu-list';
+  var close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'cw-menu-close';
+  close.textContent = 'Close';
+  close.addEventListener('click', function () { dialog.close(); });
+
+  dialog.appendChild(title);
+  dialog.appendChild(list);
+  dialog.appendChild(close);
+  dialog.addEventListener('close', function () {
+    if (window.term) {
+      window.term.focus();
+    }
+  });
+  document.body.appendChild(dialog);
+
+  function makeLabel(text) {
+    var label = document.createElement('span');
+    label.className = 'cw-menu-label';
+    label.textContent = text;
+    return label;
+  }
+
+  // An entry that closes the menu and then does something, such as opening a dialog.
+  function addAction(label, onClick) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cw-menu-item';
+    button.appendChild(makeLabel(label));
+    button.addEventListener('click', function () {
+      dialog.close();
+      onClick();
+    });
+    list.appendChild(button);
+  }
+
+  // An on/off entry. onChange gets the wanted state and may return (or resolve to) the
+  // state that actually took effect, for example when the browser refuses a permission.
+  function addToggle(label, isOn, onChange) {
+    var button = document.createElement('button');
+    var state = document.createElement('span');
+    button.type = 'button';
+    button.className = 'cw-menu-item';
+    button.setAttribute('role', 'switch');
+    state.className = 'cw-menu-state';
+    button.appendChild(makeLabel(label));
+    button.appendChild(state);
+
+    function show(isNowOn) {
+      button.setAttribute('aria-checked', String(isNowOn));
+      state.textContent = isNowOn ? 'On' : 'Off';
+    }
+    button.addEventListener('click', async function () {
+      var isWanted = button.getAttribute('aria-checked') !== 'true';
+      var result = await onChange(isWanted);
+      show(result === undefined ? isWanted : result);
+    });
+    show(isOn);
+    list.appendChild(button);
+  }
+
+  // An entry with a minus and a plus button, such as the text size.
+  function addStepper(label, lessName, moreName, onStep) {
+    var row = document.createElement('div');
+    row.className = 'cw-menu-item cw-menu-stepper';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    row.appendChild(makeLabel(label));
+    [[lessName, '−', -1], [moreName, '+', 1]].forEach(function (step) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = step[1];
+      button.title = step[0];
+      button.setAttribute('aria-label', step[0]);
+      button.addEventListener('click', function () { onStep(step[2]); });
+      row.appendChild(button);
+    });
+    list.appendChild(row);
+  }
+
+  window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
+    dialog.showModal();
+  });
+
+  window.claudeWeb.menu = {
+    addAction: addAction,
+    addToggle: addToggle,
+    addStepper: addStepper
+  };
+})();

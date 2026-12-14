@@ -1,4 +1,4 @@
-// Get button: download a file from the server by its path. The server only serves
+// Menu entry: download a file from the server by its path. The server only serves
 // files inside its DOWNLOAD_ROOTS directories.
 (function () {
   'use strict';
@@ -30,7 +30,7 @@
     }
   }
 
-  window.claudeWeb.bar.addButton('Get', 'Download a file from the server', function () {
+  window.claudeWeb.menu.addAction('Get a file from the server', function () {
     var path = window.prompt('Path of the file on the server:');
     if (path) {
       download(path.trim());

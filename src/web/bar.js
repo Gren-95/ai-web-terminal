@@ -1,4 +1,5 @@
-// Tool bar under the terminal. Other scripts add their buttons with claudeWeb.bar.
+// Tool bar under the terminal. Other scripts add buttons with claudeWeb.bar; most
+// settings live in the menu instead (menu.js).
 // Also holds the key buttons for phones, whose keyboards lack Esc, Tab, Ctrl and arrows.
 (function () {
   'use strict';
@@ -73,19 +74,20 @@
     return window.matchMedia('(pointer: coarse)').matches;
   }
 
-  function showKeys(isShown, toggle) {
+  function areKeysShown() {
+    return document.body.classList.contains('cw-keys');
+  }
+
+  function setKeysShown(isShown, shouldRemember) {
     document.body.classList.toggle('cw-keys', isShown);
-    toggle.setAttribute('aria-pressed', String(isShown));
+    if (shouldRemember) {
+      window.localStorage.setItem(KEYS_SETTING, isShown ? 'on' : 'off');
+    }
     refit();
   }
 
   KEYS.forEach(addKey);
-  var keysToggle = addButton('Keys', 'Show or hide the key buttons', function () {
-    var isShown = !document.body.classList.contains('cw-keys');
-    window.localStorage.setItem(KEYS_SETTING, isShown ? 'on' : 'off');
-    showKeys(isShown, keysToggle);
-  });
-  showKeys(areKeysWanted(), keysToggle);
+  setKeysShown(areKeysWanted(), false);
 
   // Pin the page to the visible area, so the terminal and the bar stay above a phone
   // keyboard. Android shrinks the page itself; iOS keeps the page and moves the visible
@@ -119,5 +121,9 @@
   }
   window.claudeWeb.whenTerminalReady(refit);
 
-  window.claudeWeb.bar = { addButton: addButton };
+  window.claudeWeb.bar = {
+    addButton: addButton,
+    areKeysShown: areKeysShown,
+    setKeysShown: function (isShown) { setKeysShown(isShown, true); }
+  };
 })();

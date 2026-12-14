@@ -53,6 +53,7 @@
   function buildDialog() {
     dialog = document.createElement('dialog');
     dialog.id = 'cw-sessions';
+    dialog.className = 'cw-dialog';
     dialog.setAttribute('aria-labelledby', 'cw-sessions-title');
 
     var title = document.createElement('h2');
@@ -101,7 +102,7 @@
     if (!config.hasSessions) {
       return;
     }
-    window.claudeWeb.bar.addButton('Sessions', 'List, open or create a session', function () {
+    window.claudeWeb.menu.addAction('Sessions', function () {
       if (!dialog) {
         buildDialog();
       }
