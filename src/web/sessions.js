@@ -74,10 +74,12 @@
     label.appendChild(input);
     var open = document.createElement('button');
     open.type = 'submit';
-    open.textContent = 'Open';
+    open.appendChild(window.claudeWeb.icon('sessions'));
+    open.appendChild(document.createTextNode(' Open'));
     var close = document.createElement('button');
     close.type = 'button';
-    close.textContent = 'Close';
+    close.appendChild(window.claudeWeb.icon('close'));
+    close.appendChild(document.createTextNode(' Close'));
     close.addEventListener('click', function () { dialog.close(); });
     form.appendChild(label);
     form.appendChild(open);
@@ -102,7 +104,7 @@
     if (!config.hasSessions) {
       return;
     }
-    window.claudeWeb.menu.addAction('Sessions', function () {
+    window.claudeWeb.menu.addAction('Sessions', 'sessions', function () {
       if (!dialog) {
         buildDialog();
       }

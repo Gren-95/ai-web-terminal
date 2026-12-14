@@ -37,10 +37,13 @@
     event.preventDefault();
   }
 
-  function makeButton(label, name, onClick) {
+  function makeButton(label, name, onClick, iconName) {
     var button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
+    if (iconName) {
+      button.appendChild(window.claudeWeb.icon(iconName));
+    }
+    button.appendChild(document.createTextNode(label));
     button.title = name;
     button.setAttribute('aria-label', name);
     button.addEventListener('pointerdown', keepTerminalFocus);
@@ -49,8 +52,8 @@
   }
 
   // Tool buttons go to the right of the spacer, key buttons to the left.
-  function addButton(label, name, onClick) {
-    var button = makeButton(label, name, onClick);
+  function addButton(label, name, onClick, iconName) {
+    var button = makeButton(label, name, onClick, iconName);
     bar.appendChild(button);
     refit();
     return button;
