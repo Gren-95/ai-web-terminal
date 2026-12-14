@@ -5,7 +5,7 @@ Usage: inject_script.py <ttyd-index.html> <output.html>
 """
 import sys
 
-SCRIPTS = ["common.js", "bar.js", "upload.js", "download.js", "display.js", "sessions.js", "notify.js", "idle.js"]
+SCRIPTS = ["common.js", "bar.js", "upload.js", "download.js", "display.js", "sessions.js", "notify.js", "reconnect.js", "idle.js"]
 SCRIPT_TAGS = "".join('<script src="/_paste/%s"></script>' % name for name in SCRIPTS)
 # ttyd's page has no viewport tag, so phones would lay it out at desktop width.
 HEAD_TAGS = (
@@ -17,6 +17,8 @@ HEAD_TAGS = (
     '<link rel="apple-touch-icon" href="/_paste/icon-180.png">'
     '<meta name="mobile-web-app-capable" content="yes">'
     '<meta name="theme-color" content="#111111">'
+    # Must run before ttyd's own script in the body opens the websocket.
+    '<script src="/_paste/socket.js"></script>'
 )
 BODY_END = "</body>"
 HEAD_END = "</head>"
