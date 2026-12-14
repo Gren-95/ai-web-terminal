@@ -220,3 +220,34 @@ test('should show the screen as selectable text and copy it', async () => {
   assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
   await context.close();
 });
+
+test('should switch to the light theme and another font, and remember both', async () => {
+  const { page, context } = await openPage(browser);
+  const look = () => page.evaluate(() => ({
+    background: window.term.options.theme.background,
+    font: window.term.options.fontFamily,
+    isLight: document.body.classList.contains('cw-light'),
+    bar: getComputedStyle(document.getElementById('cw-bar')).backgroundColor
+  }));
+  const dark = await look();
+  assert.equal(dark.isLight, false);
+  await openMenu(page);
+  await menuEntry(page, 'Light theme').click();
+  await page.locator('#cw-menu select').selectOption({ label: 'Courier' });
+  const light = await look();
+  assert.equal(light.background, '#ffffff');
+  assert.equal(light.isLight, true);
+  assert.notEqual(light.bar, dark.bar);
+  assert.match(light.font, /Courier New/);
+  await page.reload();
+  await page.waitForFunction(() => window.term && document.querySelector('button[aria-label="Open the menu"]'));
+  await page.waitForTimeout(700);
+  const reloaded = await look();
+  assert.equal(reloaded.background, '#ffffff');
+  assert.match(reloaded.font, /Courier New/);
+  await openMenu(page);
+  assert.equal(await menuEntry(page, 'Light theme').getAttribute('aria-checked'), 'true');
+  await menuEntry(page, 'Light theme').click();
+  assert.equal((await look()).background, dark.background);
+  await context.close();
+});

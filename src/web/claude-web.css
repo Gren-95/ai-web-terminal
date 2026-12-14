@@ -387,3 +387,86 @@ button.cw-menu-item:hover {
   font: inherit;
   cursor: pointer;
 }
+
+.cw-menu-item select {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid #666;
+  border-radius: 8px;
+  background: #222;
+  color: #eee;
+  font: inherit;
+}
+
+.cw-menu-item select:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+/* Light theme: the terminal colours are set in theme.js, the page colours here. */
+body.cw-light {
+  background: #fff;
+}
+
+body.cw-light #cw-bar {
+  background: #f0f0f0;
+  border-top-color: #ccc;
+}
+
+body.cw-light #cw-bar button,
+body.cw-light .cw-dialog button,
+body.cw-light .cw-dialog input,
+body.cw-light .cw-dialog select,
+body.cw-light .cw-dialog textarea {
+  border-color: #999;
+  background: #fff;
+  color: #1f2328;
+}
+
+body.cw-light #cw-bar button[aria-pressed="true"],
+body.cw-light .cw-menu-item[aria-checked="true"] .cw-menu-state {
+  background: #1f2328;
+  color: #fff;
+}
+
+body.cw-light dialog.cw-dialog {
+  border-color: #999;
+  background: #fff;
+  color: #1f2328;
+}
+
+body.cw-light .cw-menu-item,
+body.cw-light #cw-sessions li a,
+body.cw-light #cw-files li button {
+  background: none;
+  border-color: transparent;
+  color: #1f2328;
+}
+
+body.cw-light button.cw-menu-item:hover,
+body.cw-light #cw-sessions li a:hover,
+body.cw-light #cw-files li button:hover {
+  background: #e8e8e8;
+}
+
+body.cw-light .cw-menu-state {
+  border-color: #999;
+}
+
+body.cw-light #cw-files ul {
+  border-color: #ccc;
+}
+
+body.cw-light .cw-files-path,
+body.cw-light .cw-files-size,
+body.cw-light .cw-files-empty,
+body.cw-light .cw-session-detail {
+  color: #57606a;
+}
+
+body.cw-light .cw-dialog button:focus-visible,
+body.cw-light .cw-dialog input:focus-visible,
+body.cw-light .cw-dialog select:focus-visible,
+body.cw-light #cw-bar button:focus-visible {
+  outline-color: #0550ae;
+}
