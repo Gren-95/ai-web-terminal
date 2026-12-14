@@ -14,7 +14,7 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Never publish a TCP port for it. The container has no network on purpose.
 - Put it behind a reverse proxy that requires a login (Authelia, Authentik, or similar),
   and limit it to your own account.
-- Use a second factor.
+- Use a second factor. See [Hardening](#hardening).
 
 ## Features
 
@@ -79,6 +79,37 @@ claude.example.com {
 
 Keep everything inside one `route` block. Caddy runs `handle` blocks before `route`, so
 a nested `handle` would skip the login.
+
+## Hardening
+
+A password alone should not open a root shell. Checklist:
+
+- [ ] No published TCP port. The container runs with `network_mode: none`
+- [ ] The route requires a login and allows only your own account or an admin group
+- [ ] The route requires a second factor
+- [ ] The socket directory is readable only by root and the reverse proxy
+- [ ] The uploads directory is outside any network share
+
+### Second factor with Authelia
+
+Give the terminal host its own rule with `two_factor`, above any wider rule:
+
+```yaml
+access_control:
+  default_policy: deny
+  rules:
+    - domain: claude.example.com
+      subject: 'group:admins'
+      policy: two_factor
+```
+
+Then register a device for your account in the Authelia portal, under Settings:
+
+- **Passkey / security key (WebAuthn):** phishing resistant, one touch on a phone or laptop.
+- **One-time password (TOTP):** works with any authenticator app.
+
+Register the device before you switch the rule to `two_factor`, or the page locks you out
+until you do. SSH still works as the way back in.
 
 ## Uploads
 
