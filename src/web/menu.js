@@ -99,6 +99,24 @@
     list.appendChild(row);
   }
 
+  // An entry with a drop-down list. options are { value, label } pairs.
+  function addChoice(label, iconName, options, current, onChange) {
+    var row = document.createElement('label');
+    var select = document.createElement('select');
+    row.className = 'cw-menu-item';
+    fill(row, label, iconName);
+    options.forEach(function (option) {
+      var item = document.createElement('option');
+      item.value = option.value;
+      item.textContent = option.label;
+      select.appendChild(item);
+    });
+    select.value = current;
+    select.addEventListener('change', function () { onChange(select.value); });
+    row.appendChild(select);
+    list.appendChild(row);
+  }
+
   window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
     dialog.showModal();
   }, 'menu');
@@ -106,6 +124,7 @@
   window.claudeWeb.menu = {
     addAction: addAction,
     addToggle: addToggle,
-    addStepper: addStepper
+    addStepper: addStepper,
+    addChoice: addChoice
   };
 })();

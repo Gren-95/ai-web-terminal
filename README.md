@@ -49,7 +49,8 @@ This page is a root shell on your server. Anyone who can open it owns the machin
   the prompt.
 - Tool bar with Esc, Tab, Shift+Tab, Ctrl+C, arrow and Enter buttons for phones, and a
   Menu for everything else.
-- Text size and an optional screen wake lock, remembered per browser.
+- Text size, font, light or dark theme and an optional screen wake lock, remembered per
+  browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.
 - Reconnects by itself after a container restart, a network change or phone sleep.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.

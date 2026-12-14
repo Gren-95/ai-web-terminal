@@ -27,8 +27,8 @@ selected in the terminal, that selection is shown instead.
 
 - The tool bar shows Esc, Tab, Shift+Tab, Ctrl+C, arrows and Enter on touch devices.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
-- The Menu button holds the settings: text size, key buttons on or off, keep the screen
-  on (where the browser allows it) and notifications.
+- The Menu button holds the settings: text size, font, light theme, key buttons on or
+  off, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 
