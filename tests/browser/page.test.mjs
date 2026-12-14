@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { BASE_URL, closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, screenText, typeLine } from './helpers.mjs';
+import { BASE_URL, closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, screenText, showKeys, typeLine } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -8,8 +8,8 @@ after(async () => { await browser.close(); });
 
 test('should load without script errors and show the tool bar', async () => {
   const { page, context, errors } = await openPage(browser);
-  const buttons = await page.evaluate(() => [...document.querySelectorAll('#cw-bar button')].filter((b) => b.offsetParent).map((b) => b.textContent));
-  assert.deepEqual(buttons, ['Menu', 'File']);
+  const buttons = await page.evaluate(() => [...document.querySelectorAll('#cw-bar button')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.textContent));
+  assert.deepEqual(buttons, ['Menu', 'Keys', 'File']);
   assert.deepEqual(errors, []);
   await context.close();
 });
@@ -31,6 +31,7 @@ test('should fill the page width with the terminal', async () => {
 
 test('should send the right sequence for each key button on a phone', async () => {
   const { page, context } = await openPage(browser, { phone: true });
+  await showKeys(page);
   await typeLine(page, 'cat -v');
   for (const name of ['Escape', 'Tab', 'Shift Tab', 'Up', 'Down', 'Left', 'Right']) {
     await page.click(`#cw-bar button[aria-label="${name}"]`);
@@ -42,16 +43,29 @@ test('should send the right sequence for each key button on a phone', async () =
   await context.close();
 });
 
-test('should hide the key buttons on desktop until switched on in the menu', async () => {
-  const { page, context } = await openPage(browser);
-  assert.equal(await page.locator('#cw-bar button[aria-label="Escape"]').isVisible(), false);
-  await openMenu(page);
-  await menuEntry(page, 'Key buttons').click();
-  assert.equal(await menuEntry(page, 'Key buttons').getAttribute('aria-checked'), 'true');
-  await closeMenu(page);
-  assert.equal(await page.locator('#cw-bar button[aria-label="Escape"]').isVisible(), true);
-  assert.equal(await page.evaluate(() => localStorage.getItem('claude-web-keys')), 'on');
-  await context.close();
+test('should keep the key buttons behind the Keys button until it is pressed', async () => {
+  for (const phone of [false, true]) {
+    const { page, context } = await openPage(browser, { phone });
+    const toggle = page.locator('#cw-bar button[aria-controls="cw-keys"]');
+    const escape = page.locator('#cw-bar button[aria-label="Escape"]');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await escape.isVisible(), false);
+    assert.equal(await page.evaluate(() => document.getElementById('cw-keys').inert), true);
+    await toggle.click();
+    await page.waitForTimeout(400);
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await escape.isVisible(), true);
+    assert.equal(await page.evaluate(() => localStorage.getItem('claude-web-keys')), 'on');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
+    await page.reload();
+    await page.waitForFunction(() => window.term && document.querySelector('button[aria-label="Open the menu"]'));
+    await page.waitForTimeout(700);
+    assert.equal(await escape.isVisible(), true);
+    await toggle.click();
+    await page.waitForTimeout(400);
+    assert.equal(await escape.isVisible(), false);
+    await context.close();
+  }
 });
 
 test('should change the text size from the menu and remember it', async () => {
@@ -153,6 +167,7 @@ test('should apply sticky Ctrl and Alt to the next typed character only', async 
   const { page, context } = await openPage(browser, { phone: true });
   const ctrl = page.locator('#cw-bar button[aria-label^="Control, for"]');
   const alt = page.locator('#cw-bar button[aria-label^="Alt, for"]');
+  await showKeys(page);
   await typeLine(page, 'cat -v');
   await ctrl.click();
   assert.equal(await ctrl.getAttribute('aria-pressed'), 'true');
@@ -368,13 +383,13 @@ test('should lay the menu out in two columns on a phone and highlight switched-o
   assert.equal(wide.length, 2);
   assert.ok(wide.every((share) => share > 0.95), JSON.stringify(wide));
   const background = (text) => menuEntry(page, text).evaluate((e) => getComputedStyle(e).backgroundColor);
-  const on = await background('Key buttons');
-  const off = await background('Light theme');
-  assert.equal(await menuEntry(page, 'Key buttons').getAttribute('aria-checked'), 'true');
-  assert.notEqual(on, off);
-  await menuEntry(page, 'Key buttons').click();
-  assert.equal(await background('Key buttons'), off);
-  assert.equal(await menuEntry(page, 'Key buttons').locator('.cw-menu-state').textContent(), 'Off');
+  const off = await background('Swipe sideways');
+  await menuEntry(page, 'Swipe sideways').click();
+  assert.equal(await menuEntry(page, 'Swipe sideways').getAttribute('aria-checked'), 'true');
+  assert.notEqual(await background('Swipe sideways'), off);
+  await menuEntry(page, 'Swipe sideways').click();
+  assert.equal(await background('Swipe sideways'), off);
+  assert.equal(await menuEntry(page, 'Swipe sideways').locator('.cw-menu-state').textContent(), 'Off');
   await context.close();
 });
 
@@ -412,22 +427,30 @@ test('should move the tool bar above the terminal when switched on, and remember
   await context.close();
 });
 
-test('should put Menu and File at opposite ends when the key buttons are hidden', async () => {
-  const { page, context } = await openPage(browser);
-  const ends = () => page.evaluate(() => {
-    const box = (label) => document.querySelector(`#cw-bar button[aria-label${label}]`).getBoundingClientRect();
-    const menu = box('="Open the menu"');
-    const file = box('^="Upload a file"');
-    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right, gap: file.left - menu.right };
-  });
-  const apart = await ends();
-  assert.ok(apart.menuLeft < 20 && apart.fileRight < 20, JSON.stringify(apart));
-  assert.ok(apart.gap > 500);
-  await openMenu(page);
-  await menuEntry(page, 'Key buttons').click();
-  await closeMenu(page);
-  const together = await ends();
-  assert.ok(together.gap < 20, JSON.stringify(together));
-  assert.ok(together.fileRight < 20);
-  await context.close();
+test('should keep Menu, Keys and File in place while the key buttons open between them', async () => {
+  for (const phone of [false, true]) {
+    const { page, context } = await openPage(browser, { phone });
+    const layout = () => page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const menu = box('#cw-bar button[aria-label="Open the menu"]');
+      const keys = box('#cw-bar button[aria-controls="cw-keys"]');
+      const file = box('#cw-bar button[aria-label^="Upload a file"]');
+      const group = document.getElementById('cw-keys');
+      return { menuLeft: menu.left, keysAfterMenu: keys.left - menu.right, fileRight: window.innerWidth - file.right,
+        groupLeft: group.getBoundingClientRect().left - keys.right, groupRight: file.left - group.getBoundingClientRect().right,
+        groupWidth: group.clientWidth, canScroll: group.scrollWidth > group.clientWidth };
+    });
+    const closed = await layout();
+    assert.ok(closed.menuLeft < 20 && closed.keysAfterMenu < 20 && closed.fileRight < 20, JSON.stringify(closed));
+    assert.equal(closed.groupWidth, 0);
+    await showKeys(page);
+    const open = await layout();
+    assert.deepEqual([open.menuLeft, open.keysAfterMenu, open.fileRight], [closed.menuLeft, closed.keysAfterMenu, closed.fileRight]);
+    assert.ok(open.groupWidth > 100, JSON.stringify(open));
+    assert.ok(open.groupLeft >= 0 && open.groupRight >= 0, JSON.stringify(open));
+    assert.equal(open.canScroll, phone);
+    const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).length);
+    assert.equal(labels, phone ? 0 : 3);
+    await context.close();
+  }
 });

@@ -1,4 +1,4 @@
-// Display settings in the menu: text size, key buttons on or off, tool bar above or below
+// Display settings in the menu: text size, tool bar above or below
 // the terminal, and an optional screen wake lock. All are remembered per browser.
 (function () {
   'use strict';
@@ -28,10 +28,6 @@
     if (saved) {
       setFontSize(term, saved);
     }
-  });
-
-  menu.addToggle('Key buttons (Esc, Tab, arrows)', 'keyboard', bar.areKeysShown(), function (isOn) {
-    bar.setKeysShown(isOn);
   });
 
   menu.addToggle('Tool bar above the terminal', 'up', bar.isOnTop(), function (isOn) {

@@ -75,8 +75,7 @@ body {
   gap: 8px;
   align-items: center;
   padding: 4px 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   background: var(--cw-bar);
   border-top: 1px solid var(--cw-line);
   font: 14px system-ui, sans-serif;
@@ -106,8 +105,54 @@ body {
   color: var(--cw-surface);
 }
 
-#cw-bar .cw-spacer {
-  flex: 1 1 auto;
+#cw-bar button[aria-expanded="true"] {
+  background: var(--cw-on);
+  border-color: var(--cw-on-edge);
+  color: var(--cw-on-text);
+}
+
+.cw-bar-start,
+.cw-bar-end,
+#cw-keys {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.cw-bar-start,
+.cw-bar-end {
+  flex: 0 0 auto;
+}
+
+.cw-bar-end {
+  margin-left: auto;
+}
+
+/* The key buttons open sideways from the Keys button. If they do not fit, this part
+   scrolls; Menu, Keys and File stay where they are. */
+#cw-keys {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  opacity: 0;
+  visibility: hidden;
+  /* Hide only after the closing movement has finished. */
+  transition: max-width 0.25s ease, opacity 0.2s ease, visibility 0s 0.25s;
+}
+
+body.cw-keys #cw-keys {
+  max-width: 100%;
+  opacity: 1;
+  visibility: visible;
+  transition: max-width 0.25s ease, opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #cw-keys {
+    transition: none;
+  }
 }
 
 /* Setting: tool bar above the terminal. */
@@ -117,29 +162,34 @@ body.cw-bar-top #cw-bar {
   border-bottom: 1px solid var(--cw-line);
 }
 
-/* With the key buttons hidden only Menu and File are left: one at each end. */
-body:not(.cw-keys) #cw-bar {
-  justify-content: space-between;
-}
-
-body:not(.cw-keys) #cw-bar .cw-spacer {
-  display: none;
-}
-
-body:not(.cw-keys) #cw-bar .cw-key {
-  display: none;
-}
-
 @media (pointer: coarse) {
   #cw-bar {
-    gap: 6px;
     padding: 4px 6px;
+  }
+
+  #cw-bar,
+  .cw-bar-start,
+  .cw-bar-end,
+  #cw-keys {
+    gap: 6px;
   }
 
   #cw-bar button {
     min-width: 40px;
     min-height: 40px;
     padding: 4px 8px;
+  }
+}
+
+/* Narrow screens: while the key buttons are open, Menu, Keys and File show their icon
+   only, which leaves room for more keys. Their names stay as accessible labels. */
+@media (max-width: 480px) {
+  body.cw-keys #cw-bar .cw-bar-label {
+    display: none;
+  }
+
+  body.cw-keys #cw-bar button .cw-icon {
+    margin-right: 0;
   }
 }
 

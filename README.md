@@ -47,8 +47,8 @@ This page is a root shell on your server. Anyone who can open it owns the machin
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
-- Tool bar with Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter buttons for phones, and a
-  tabbed Menu for everything else, full screen on phones.
+- Tool bar with a Keys button that opens Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter
+  buttons for phones, and a tabbed Menu for everything else, full screen on phones.
 - Text size, font, light or dark theme and an optional screen wake lock, remembered per
   browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.

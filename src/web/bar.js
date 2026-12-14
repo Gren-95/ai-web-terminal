@@ -1,5 +1,5 @@
-// Tool bar under the terminal. Other scripts add buttons with claudeWeb.bar; most
-// settings live in the menu instead (menu.js).
+// Tool bar by the terminal. Other scripts add buttons with claudeWeb.bar; most settings
+// live in the menu instead (menu.js).
 // Also holds the key buttons for phones, whose keyboards lack Esc, Tab, Ctrl and arrows.
 (function () {
   'use strict';
@@ -24,9 +24,19 @@
   bar.id = 'cw-bar';
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', 'Terminal tools');
-  var spacer = document.createElement('span');
-  spacer.className = 'cw-spacer';
-  bar.appendChild(spacer);
+  // Three parts: buttons at the start (Menu, Keys), the key buttons that Keys expands,
+  // and buttons at the end (File).
+  var start = document.createElement('div');
+  start.className = 'cw-bar-start';
+  var keyGroup = document.createElement('div');
+  keyGroup.id = 'cw-keys';
+  keyGroup.setAttribute('role', 'group');
+  keyGroup.setAttribute('aria-label', 'Key buttons');
+  var end = document.createElement('div');
+  end.className = 'cw-bar-end';
+  bar.appendChild(start);
+  bar.appendChild(keyGroup);
+  bar.appendChild(end);
   document.body.appendChild(bar);
 
   function refit() {
@@ -44,9 +54,15 @@
     var button = document.createElement('button');
     button.type = 'button';
     if (iconName) {
+      // With an icon the text can be hidden on narrow screens; see the stylesheet.
+      var text = document.createElement('span');
+      text.className = 'cw-bar-label';
+      text.textContent = label;
       button.appendChild(window.claudeWeb.icon(iconName));
+      button.appendChild(text);
+    } else {
+      button.appendChild(document.createTextNode(label));
     }
-    button.appendChild(document.createTextNode(label));
     button.title = name;
     button.setAttribute('aria-label', name);
     button.addEventListener('pointerdown', keepTerminalFocus);
@@ -54,10 +70,14 @@
     return button;
   }
 
-  // Tool buttons go to the right of the spacer, key buttons to the left.
-  function addButton(label, name, onClick, iconName) {
+  // zone is 'start' (before the Keys button) or 'end' (the default, at the far end).
+  function addButton(label, name, onClick, iconName, zone) {
     var button = makeButton(label, name, onClick, iconName);
-    bar.appendChild(button);
+    if (zone === 'start') {
+      start.insertBefore(button, keysToggle);
+    } else {
+      end.appendChild(button);
+    }
     refit();
     return button;
   }
@@ -113,28 +133,29 @@
       button.setAttribute('aria-pressed', 'false');
       armed[key.modifier] = button;
     }
-    bar.insertBefore(button, spacer);
-  }
-
-  function areKeysWanted() {
-    var saved = window.localStorage.getItem(KEYS_SETTING);
-    if (saved === 'on' || saved === 'off') {
-      return saved === 'on';
-    }
-    return window.matchMedia('(pointer: coarse)').matches;
+    keyGroup.appendChild(button);
   }
 
   function areKeysShown() {
     return document.body.classList.contains('cw-keys');
   }
 
+  // The Keys button expands the key buttons sideways. Collapsed, they are out of reach
+  // of the keyboard and of screen readers too.
   function setKeysShown(isShown, shouldRemember) {
     document.body.classList.toggle('cw-keys', isShown);
+    keysToggle.setAttribute('aria-expanded', String(isShown));
+    keyGroup.inert = !isShown;
     if (shouldRemember) {
       window.localStorage.setItem(KEYS_SETTING, isShown ? 'on' : 'off');
     }
-    refit();
   }
+
+  var keysToggle = makeButton('Keys', 'Show or hide the key buttons', function () {
+    setKeysShown(!areKeysShown(), true);
+  }, 'keyboard');
+  keysToggle.setAttribute('aria-controls', 'cw-keys');
+  start.appendChild(keysToggle);
 
   function isOnTop() {
     return document.body.classList.contains('cw-bar-top');
@@ -149,7 +170,7 @@
   }
 
   KEYS.forEach(addKey);
-  setKeysShown(areKeysWanted(), false);
+  setKeysShown(window.localStorage.getItem(KEYS_SETTING) === 'on', false);
   setOnTop(window.localStorage.getItem(TOP_SETTING) === 'on', false);
 
   // Pin the page to the visible area, so the terminal and the bar stay above a phone
@@ -194,8 +215,6 @@
 
   window.claudeWeb.bar = {
     addButton: addButton,
-    areKeysShown: areKeysShown,
-    setKeysShown: function (isShown) { setKeysShown(isShown, true); },
     isOnTop: isOnTop,
     setOnTop: function (isTop) { setOnTop(isTop, true); }
   };
