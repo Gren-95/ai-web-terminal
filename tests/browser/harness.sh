@@ -31,13 +31,15 @@ up() {
 	ln -s /etc/shadow "$STATE/files/shadow-link"
 	docker build -q -t claude-web:test "$REPO" >/dev/null
 	docker network create cwt-net >/dev/null
+	# The command prints the URL argument (ttyd -a) and then leaves a shell to type into.
 	docker run -d --name cwt-app --network none --hostname server \
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
 		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \
-		-t rendererType=dom env PS1='server:~# ' sh >/dev/null
+		-t rendererType=dom \
+		sh -c 'echo "session-arg=${1:-none}"; PS1="server:~# " exec sh' rig >/dev/null
 	docker run -d --name cwt-proxy --network cwt-net -p 127.0.0.1:18080:8080 \
 		-v "$HERE/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$STATE/sock:/sock" \
 		caddy:2 >/dev/null

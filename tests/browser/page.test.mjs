@@ -113,12 +113,12 @@ test('should mark the tab title when the bell rings in a hidden tab', async () =
 });
 
 test('should pass the session name from the URL to the command', async () => {
-  const { page, context } = await openPage(browser, { path: '/?arg=blog' });
-  await typeLine(page, 'echo "name=$1"');
-  // The rig runs "sh" with the URL argument appended, so sh reports it as a script name.
-  const text = await screenText(page);
-  assert.ok(/blog/.test(text), text.slice(0, 200));
-  await context.close();
+  const plain = await openPage(browser);
+  assert.match(await screenText(plain.page), /session-arg=none/);
+  await plain.context.close();
+  const named = await openPage(browser, { path: '/?arg=blog' });
+  assert.match(await screenText(named.page), /session-arg=blog/);
+  await named.context.close();
 });
 
 test('should list sessions and open a new one from the picker', async () => {
