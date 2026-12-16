@@ -11,11 +11,21 @@
 #
 # The name comes from the page URL (?arg=name), so it is checked before use.
 # Settings: copy start.conf.example to start.conf next to this script (host/).
+# This script inherits the container's environment through nsenter. Keep the login name
+# the auth proxy passed to ttyd, then drop the container's settings, so they do not end
+# up in the tmux session and in every shell and program started there.
+WEB_USER="${TTYD_USER:-unknown}"
+unset TTYD_USER UPLOAD_DIR UPLOAD_ROOTS DOWNLOAD_ROOTS ALLOWED_ORIGIN AUTH_HEADER \
+	AUDIT_LOG STATUS_DIR START_SCRIPT IDLE_MINUTES KEEP_DAYS MAX_ZIP_MB \
+	PASTE_SOCKET TTYD_SOCKET
+
 WORKDIR=/root
 SESSION=claude-web
 EXTRA_PATH=/root/.local/bin
 ON_ATTACH=
 AUDIT_LOG=
+STATUS_DIR=
+STATUSLINE_NEXT=
 CONF="$(dirname "$0")/start.conf"
 [ -f "$CONF" ] && . "$CONF"
 
@@ -104,13 +114,12 @@ fi
 if [ -n "$AUDIT_LOG" ]; then
 	# Same file and line format as the upload server. The login name comes from a
 	# request header, so only harmless characters are kept.
-	AUDIT_USER=$(printf '%s' "${TTYD_USER:-unknown}" | tr -cd 'A-Za-z0-9._@-' | cut -c1-100)
+	AUDIT_USER=$(printf '%s' "$WEB_USER" | tr -cd 'A-Za-z0-9._@-' | cut -c1-100)
 	( umask 077; printf '{"time": "%s", "user": "%s", "action": "attach", "session": "%s"}\n' \
 		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AUDIT_USER" "$NAME" >> "$AUDIT_LOG" )
 fi
 if [ -n "$ON_ATTACH" ]; then
-	# TTYD_USER is the login name the auth proxy passed to ttyd.
-	( CLAUDE_WEB_USER="${TTYD_USER:-unknown}" CLAUDE_WEB_SESSION="$SESSION" \
+	( CLAUDE_WEB_USER="$WEB_USER" CLAUDE_WEB_SESSION="$SESSION" \
 		sh -c "$ON_ATTACH" >/dev/null 2>&1 & )
 fi
 exec tmux attach-session -t "=$SESSION"

@@ -28,3 +28,12 @@ ON_ATTACH=
 # its AUDIT_LOG variable (and mount the directory there), so uploads, downloads and
 # session changes land in the same file.
 AUDIT_LOG=
+
+# Tool bar meters (context window and usage limit). Directory where host/statusline.py
+# saves the numbers; give the container the same path in STATUS_DIR and mount it there.
+# Also set host/statusline.py as the statusLine command in Claude Code's settings.json.
+STATUS_DIR=
+
+# A status line command you already use. It gets the same input, and its output is shown
+# in Claude Code instead of the built-in "ctx 42% · 5h 17%" summary.
+STATUSLINE_NEXT=

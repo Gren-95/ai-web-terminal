@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { chromium, devices } from 'playwright-core';
 
 export const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:18080';
-export const FILES_DIR = readFileSync(new URL('./.state-dir', import.meta.url), 'utf8').trim() + '/files';
+const STATE_DIR = readFileSync(new URL('./.state-dir', import.meta.url), 'utf8').trim();
+export const FILES_DIR = STATE_DIR + '/files';
+export const STATUS_DIR = STATE_DIR + '/status';
 
 const DESKTOP = { viewport: { width: 1100, height: 600 } };
 const PHONE = { ...devices['Pixel 7'] };

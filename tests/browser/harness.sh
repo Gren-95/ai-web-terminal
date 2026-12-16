@@ -23,7 +23,7 @@ down() {
 
 up() {
 	down
-	mkdir -p "$STATE/sock" "$STATE/files/reports/2026" "$STATE/files/inbox"
+	mkdir -p "$STATE/sock" "$STATE/files/reports/2026" "$STATE/files/inbox" "$STATE/status"
 	chmod 700 "$STATE/files"
 	echo "a,b" > "$STATE/files/reports/summary.csv"
 	echo "hi" > "$STATE/files/notes.txt"
@@ -35,6 +35,7 @@ up() {
 	docker run -d --name cwt-app --network none --hostname server \
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
 		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
+		-e STATUS_DIR="$STATE/status" -v "$STATE/status:$STATE/status" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \

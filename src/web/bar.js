@@ -213,8 +213,15 @@
   }
   window.claudeWeb.whenTerminalReady(refit);
 
+  // Something that is not a button, such as the status meters: placed before the buttons
+  // at the end of the bar.
+  function addWidget(element) {
+    end.insertBefore(element, end.firstChild);
+  }
+
   window.claudeWeb.bar = {
     addButton: addButton,
+    addWidget: addWidget,
     isOnTop: isOnTop,
     setOnTop: function (isTop) { setOnTop(isTop, true); }
   };
