@@ -15,10 +15,11 @@ browser -> reverse proxy (TLS + login) -> unix socket -> ttyd -> nsenter -> host
 |---|---|
 | `Dockerfile` | Alpine image with ttyd. Adds the scripts in `src/web/` to ttyd's page at build time |
 | `src/entrypoint.sh` | Starts the upload endpoint next to ttyd |
+| `host/statusline.py` | Claude Code status line command that saves context and usage numbers for the tool bar meters |
 | `host/start.sh` | Runs on the host (through `nsenter`). Creates or attaches the tmux session |
 | `src/healthcheck.sh` | Container health check: both sockets must answer |
 | `src/upload_server.py` | Saves uploaded files and returns the path |
-| `src/web/` | Browser side: shared helpers, tool bar and phone keys, menu, icons, file browser, text size and wake lock, session picker, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
+| `src/web/` | Browser side: shared helpers, tool bar and phone keys, menu, icons, file browser, text size and wake lock, session picker, context and usage meters, bell notification, reconnect, download, upload (paste, drop, File button, Ctrl+V), idle detach |
 | `tools/make_icons.py` | Draws the app icons in `src/web/` |
 | `tests/` | Tests for `upload_server.py` |
 | `src/inject_script.py` | Build step that adds the script tag to ttyd's page |

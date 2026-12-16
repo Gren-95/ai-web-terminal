@@ -58,6 +58,7 @@ runs Claude Code.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
 - File browser to download files or whole folders (zip) and upload into folders, in directories
   you allow.
+- Context window and usage limit meters in the tool bar, fed by Claude Code's status line.
 - Optional audit log of attaches, uploads, downloads and refused requests.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.

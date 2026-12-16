@@ -31,6 +31,9 @@ services:
       # Audit log, one JSON object per line. Mount its directory (same path on both sides)
       # and set the same path as AUDIT_LOG in host/start.conf.
       # AUDIT_LOG: /srv/claude-web/log/audit.log
+      # Tool bar meters: directory where host/statusline.py saves context and usage numbers
+      # (same path as STATUS_DIR in host/start.conf; mount it below, read-only is enough).
+      # STATUS_DIR: /srv/claude-web/status
       # Path of start.sh on the host; lets the page list the running sessions.
       START_SCRIPT: /srv/claude-web/host/start.sh
     volumes:

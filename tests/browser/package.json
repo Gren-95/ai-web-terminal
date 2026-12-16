@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test bar.test.mjs menu.test.mjs terminal.test.mjs files.test.mjs touch.test.mjs && node --test reconnect.test.mjs",
+    "test": "node --test bar.test.mjs menu.test.mjs terminal.test.mjs files.test.mjs touch.test.mjs meters.test.mjs && node --test reconnect.test.mjs",
     "test:serial": "node --test --test-concurrency=1"
   },
   "devDependencies": {

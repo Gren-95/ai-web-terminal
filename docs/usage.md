@@ -17,6 +17,39 @@ creates it on first use. Names may contain letters, digits and underscores.
 - Closing a tab never ends a session. End one by leaving Claude and the shell, or with
   `tmux kill-session -t <name>`.
 
+## Context and usage meters
+
+Two small meters in the tool bar show how full Claude Code's context window is (`Ctx`) and
+how much of the plan's usage limit is spent: `5h` or `7d`, whichever limit is closer to
+full. Each has a bar and the number; the bar turns amber from 70% and red from 90%. Hover
+or long-press for the details: model, reset times, and when the numbers were last updated.
+
+The numbers come from Claude Code itself, through its status line feature:
+
+1. Set `STATUS_DIR` to a directory in `host/start.conf`, give the container the same path
+   in its `STATUS_DIR` variable, and mount the directory there (read-only is enough).
+2. Make `host/statusline.py` the status line command, in `~/.claude/settings.json` or in
+   the `.claude/settings.json` of the directory the sessions start in:
+
+   ```json
+   { "statusLine": { "type": "command", "command": "/srv/claude-web/host/statusline.py" } }
+   ```
+
+Claude Code then runs the script after every reply. It saves the numbers for the session
+and prints `ctx 42% · 5h 17% · 7d 5%`, which Claude Code shows as its status line. If you
+already use a status line command, put it in `STATUSLINE_NEXT` in `host/start.conf`: it
+gets the same input and its output is shown instead.
+
+Good to know:
+
+- The usage limit numbers exist only for claude.ai subscription logins, and only after
+  the first reply of a session. With an API key there is a context meter only.
+- The meters update when Claude replies, so they stand still while a session is idle.
+  Numbers older than 12 hours are shown dimmed.
+- Context and usage in the tool bar, in the menu settings, hides the meters.
+- On narrow screens the meters make Menu, Keys and File shrink to icons, and they step
+  aside while the key buttons are open.
+
 ## Copy text
 
 The Copy tab of the menu shows what is on the terminal screen as plain text that can be

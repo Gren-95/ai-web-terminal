@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 import zipfile
 from unittest import mock
 
@@ -18,6 +19,10 @@ WORK_DIR = tempfile.mkdtemp(prefix="claude-web-test-")
 UPLOAD_DIR = os.path.join(WORK_DIR, "uploads")
 os.mkdir(UPLOAD_DIR, 0o700)
 ORIGIN = "https://claude.example.com"
+# The server reads its settings from the environment at import. Start from a clean slate,
+# so settings of the machine running the tests cannot leak in.
+for name in ("UPLOAD_ROOTS", "DOWNLOAD_ROOTS", "AUTH_HEADER", "KEEP_DAYS", "MAX_ZIP_MB"):
+    os.environ.pop(name, None)
 os.environ.update({
     "UPLOAD_DIR": UPLOAD_DIR,
     "ALLOWED_ORIGIN": ORIGIN,
@@ -25,7 +30,9 @@ os.environ.update({
     "IDLE_MINUTES": "25",
     "START_SCRIPT": "/srv/claude-web/start.sh",
     "AUDIT_LOG": os.path.join(WORK_DIR, "audit.log"),
+    "STATUS_DIR": os.path.join(WORK_DIR, "status"),
 })
+os.mkdir(os.environ["STATUS_DIR"], 0o700)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 import upload_server  # noqa: E402  (needs the environment above)
 
@@ -378,6 +385,7 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(response.status, 200)
         config = json.loads(data)
         self.assertEqual(config["idleMinutes"], 25)
+        self.assertTrue(config["hasStatus"])
         self.assertTrue(config["hasSessions"])
         self.assertEqual(config["user"], "tester")
         self.assertRegex(config["version"], r"^\d+\.\d+\.\d+$")
@@ -581,6 +589,56 @@ class HttpTest(unittest.TestCase):
         self.assertEqual([(line["action"], line["session"]) for line in lines],
                          [("session_rename", "blog"), ("session_end", "notes")])
         self.assertEqual(lines[0]["newName"], "notes")
+
+    def write_status(self, name, content):
+        path = os.path.join(upload_server.STATUS_DIR, name + ".json")
+        with open(path, "w") as handle:
+            handle.write(content if isinstance(content, str) else json.dumps(content))
+        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
+
+    def get_status(self, query="", headers=None):
+        response, data = self.request("GET", "/_paste/status.json" + query,
+                                      headers={"Remote-User": "tester"} if headers is None else headers)
+        return response.status, json.loads(data)
+
+    def test_should_return_saved_status_for_default_and_named_session(self):
+        full = {"updated": 1700000000, "model": "Opus", "context": {"percent": 41.5, "size": 200000},
+                "usage": {"fiveHour": {"percent": 17, "resetsAt": 1700003600}, "sevenDay": None}}
+        self.write_status("_default", full)
+        self.write_status("blog", dict(full, context={"percent": 80}))
+        status, result = self.get_status()
+        self.assertEqual(status, 200)
+        self.assertEqual(result["status"], {
+            "updated": 1700000000, "model": "Opus", "context": {"percent": 41.5},
+            "usage": {"fiveHour": {"percent": 17, "resetsAt": 1700003600}, "sevenDay": None}})
+        _, result = self.get_status("?session=blog")
+        self.assertEqual(result["status"]["context"]["percent"], 80)
+
+    def test_should_return_no_status_when_nothing_is_saved(self):
+        status, result = self.get_status("?session=nothing_here")
+        self.assertEqual((status, result), (200, {"success": True, "status": None}))
+
+    def test_should_drop_values_that_are_not_sane_numbers(self):
+        self.write_status("_default", {"updated": "soon", "model": ["x"], "context": {"percent": 250},
+                                       "usage": {"fiveHour": {"percent": "<b>9</b>"},
+                                                 "sevenDay": {"percent": 5, "resetsAt": -1}}})
+        _, result = self.get_status()
+        self.assertEqual(result["status"], {
+            "updated": None, "model": None, "context": {"percent": None},
+            "usage": {"fiveHour": None, "sevenDay": {"percent": 5, "resetsAt": None}}})
+
+    def test_should_return_no_status_for_unreadable_file(self):
+        for content in ("not json", "[1, 2]", ""):
+            self.write_status("_default", content)
+            _, result = self.get_status()
+            self.assertIsNone(result["status"], content)
+
+    def test_should_refuse_status_without_login_or_with_bad_session_name(self):
+        status, _ = self.get_status(headers={})
+        self.assertEqual(status, 401)
+        for name in ("../audit", "a/b", "x" * 33, "a.b"):
+            status, result = self.get_status("?session=" + urllib.parse.quote(name, safe=""))
+            self.assertEqual((status, result["error"]["code"]), (400, "bad_name"), name)
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):

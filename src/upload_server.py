@@ -41,6 +41,11 @@ AUDIT_LOG = os.environ.get("AUDIT_LOG", "")
 AUDIT_MAX_BYTES = 5 * 1024 * 1024
 AUDIT_LOCK = threading.Lock()
 MAX_LOGGED_TEXT = 300
+# Directory where host/statusline.py saves the context and usage numbers of each session
+# (same path as STATUS_DIR in host/start.conf). Empty turns the tool bar meters off.
+STATUS_DIR = os.environ.get("STATUS_DIR", "")
+DEFAULT_STATUS_FILE = "_default"
+MAX_STATUS_BYTES = 4096
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
@@ -292,7 +297,42 @@ TTYD_VERSION = read_ttyd_version()
 def page_config(user):
     """Settings and facts the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
+            "hasStatus": bool(STATUS_DIR),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
+
+
+def clean_number(value, low, high):
+    """The value if it is a number in range, else None. The file is not trusted blindly."""
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return value if is_number and low <= value <= high else None
+
+
+def clean_window(window):
+    if not isinstance(window, dict) or clean_number(window.get("percent"), 0, 100) is None:
+        return None
+    return {"percent": window["percent"], "resetsAt": clean_number(window.get("resetsAt"), 0, 1e11)}
+
+
+def read_status(session):
+    """Context and usage numbers saved for a session, or None if there are none."""
+    path = os.path.join(STATUS_DIR, (session or DEFAULT_STATUS_FILE) + ".json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.loads(handle.read(MAX_STATUS_BYTES))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    context = data.get("context") if isinstance(data.get("context"), dict) else {}
+    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    model = data.get("model")
+    return {
+        "updated": clean_number(data.get("updated"), 0, 1e11),
+        "model": model[:MAX_LOGGED_TEXT] if isinstance(model, str) else None,
+        "context": {"percent": clean_number(context.get("percent"), 0, 100)},
+        "usage": {"fiveHour": clean_window(usage.get("fiveHour")),
+                  "sevenDay": clean_window(usage.get("sevenDay"))},
+    }
 
 
 def list_sessions():
@@ -422,6 +462,17 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     continue
 
+    def send_status(self, query):
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        session = urllib.parse.parse_qs(query).get("session", [""])[0]
+        if not SESSION_NAME.match(session):
+            self.send_failure(400, "bad_name", "Session names may only contain letters, digits "
+                              "and underscores, at most 32.")
+            return
+        self.send_json(200, {"success": True, "status": read_status(session)})
+
     def send_listing(self, query):
         if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
@@ -468,6 +519,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if name == "zip":
             self.send_zip(url.query, with_body=True)
+            return
+        if name == "status.json" and STATUS_DIR:
+            self.send_status(url.query)
             return
         if name == "list.json":
             self.send_listing(url.query)
