@@ -7,6 +7,7 @@
   var WAKE_SETTING = 'claude-web-wake-lock';
   var MIN_FONT = 8;
   var MAX_FONT = 32;
+  var PHONE_FONT = 13;
   var menu = window.claudeWeb.menu;
   var bar = window.claudeWeb.bar;
   var wakeLock = null;
@@ -27,6 +28,11 @@
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
       setFontSize(term, saved);
+    } else if (window.matchMedia('(max-width: 480px)').matches && term.options.fontSize > PHONE_FONT) {
+      // A phone, until a size is chosen: small enough for about 50 columns, which most
+      // program output needs, without saving it as a choice.
+      term.options.fontSize = PHONE_FONT;
+      term.fit();
     }
   });
 

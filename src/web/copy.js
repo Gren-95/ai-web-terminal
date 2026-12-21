@@ -1,6 +1,6 @@
-// Copy text from the terminal. Selecting in the terminal itself is awkward on a phone,
-// and tmux mouse mode takes the selection away, so the Copy tab of the menu shows the screen as
-// plain, selectable text with a Copy all button.
+// Copy text from the terminal. Dragging copies by itself (clipboard.js), but that is awkward on a
+// phone, so the Copy tab of the menu shows the screen as plain, selectable text with a Copy all
+// button.
 (function () {
   'use strict';
 

@@ -52,9 +52,14 @@ Good to know:
 
 ## Copy text
 
-The Copy tab of the menu shows what is on the terminal screen as plain text that can be
-selected like any other text, with a Copy all button. If text is
-selected in the terminal, that selection is shown instead.
+Drag over text in the terminal, or double-click a word: tmux copies it, and the page puts it on
+the clipboard and says "Copied". This needs the page on HTTPS (or on localhost), as browsers keep
+the clipboard from other pages. When a program inside has the mouse to itself, hold Shift while
+dragging: the browser's own selection is copied when the button is let go.
+
+On a phone, or to pick from more than the screen, the Copy tab of the menu shows what is on the
+terminal screen as plain text that can be selected like any other text, with a Copy all button.
+If text is selected in the terminal, that selection is shown instead.
 
 ## Phones
 
