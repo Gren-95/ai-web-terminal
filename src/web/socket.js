@@ -13,7 +13,13 @@
     listeners.forEach(function (listener) { listener(event); });
   }
 
+  // A page that is already going to another session (device-session.js) connects nowhere.
+  var DEAD = { readyState: 3, send: function () {}, close: function () {}, addEventListener: function () {} };
+
   function TrackedWebSocket(url, protocols) {
+    if (window.claudeWebLeaving) {
+      return DEAD;
+    }
     var socket = protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);
     socket.addEventListener('open', function (event) { notify(openListeners, event); });
     socket.addEventListener('close', function (event) { notify(closeListeners, event); });
