@@ -201,25 +201,6 @@
     list.appendChild(button);
   }
 
-  // An entry with a minus and a plus button, such as the text size.
-  function addStepper(label, iconName, lessName, moreName, onStep) {
-    var row = document.createElement('div');
-    row.className = 'cw-menu-item cw-menu-stepper';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', label);
-    fill(row, label, iconName);
-    [[lessName, '−', -1], [moreName, '+', 1]].forEach(function (step) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = step[1];
-      button.title = step[0];
-      button.setAttribute('aria-label', step[0]);
-      button.addEventListener('click', function () { onStep(step[2]); });
-      row.appendChild(button);
-    });
-    list.appendChild(row);
-  }
-
   // An entry with a drop-down list. options are { value, label } pairs.
   function addChoice(label, iconName, options, current, onChange) {
     var row = document.createElement('label');
@@ -235,6 +216,54 @@
     select.value = current;
     select.addEventListener('change', function () { onChange(select.value); });
     row.appendChild(select);
+    list.appendChild(row);
+  }
+
+  // An entry with a few choices side by side, one of them on, such as the theme.
+  // options: [{ value, label }].
+  function addSegmented(label, iconName, options, current, onChange) {
+    var row = document.createElement('div');
+    var group = document.createElement('div');
+    row.className = 'cw-menu-item cw-menu-segmented';
+    fill(row, label, iconName);
+    group.className = 'cw-segments';
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', label);
+    var buttons = options.map(function (option) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'radio');
+      button.dataset.value = option.value;
+      button.textContent = option.label;
+      button.addEventListener('click', function () {
+        choose(option.value);
+        onChange(option.value);
+      });
+      group.appendChild(button);
+      return button;
+    });
+    function choose(value) {
+      buttons.forEach(function (button) {
+        var isOn = button.dataset.value === value;
+        button.setAttribute('aria-checked', String(isOn));
+        button.tabIndex = isOn ? 0 : -1;
+      });
+    }
+    // Arrow keys move the choice, as in any radio group.
+    group.addEventListener('keydown', function (event) {
+      var step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+      if (!step) {
+        return;
+      }
+      event.preventDefault();
+      var index = buttons.findIndex(function (button) { return button.getAttribute('aria-checked') === 'true'; });
+      var next = buttons[(index + step + buttons.length) % buttons.length];
+      next.click();
+      next.focus();
+    });
+    choose(current);
+    row.appendChild(group);
     list.appendChild(row);
   }
 
@@ -254,8 +283,8 @@
   window.claudeWeb.menu = {
     addTab: addTab,
     addToggle: addToggle,
-    addStepper: addStepper,
     addChoice: addChoice,
+    addSegmented: addSegmented,
     close: function () { dialog.close(); }
   };
 })();

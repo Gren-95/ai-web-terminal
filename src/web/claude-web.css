@@ -173,6 +173,33 @@ body {
   margin-left: auto;
 }
 
+/* Text size: a small slider after Menu and Keys. */
+#cw-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 6px;
+  color: var(--cw-muted);
+}
+
+#cw-size input {
+  width: 96px;
+  margin: 0;
+  accent-color: var(--cw-link);
+  cursor: pointer;
+}
+
+@media (pointer: coarse), (max-width: 480px) {
+  #cw-size {
+    margin-left: 2px;
+  }
+
+  #cw-size input {
+    width: 72px;
+    height: 36px;
+  }
+}
+
 /* Context and usage meters: label, a short bar and the number. The number is always
    shown, so the colour only adds to it. */
 /* One above the other, so the pair takes the room of one. */
@@ -554,12 +581,34 @@ dialog.cw-dialog:focus {
   }
 }
 
-.cw-menu-stepper button {
-  min-width: 44px;
+/* A few choices side by side (the theme): one control, the chosen one filled in. */
+.cw-segments {
+  display: flex;
+  flex: 0 0 auto;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--cw-page);
 }
 
-/* Phones: full screen, and the settings become tiles in two columns. Rows with their own
-   controls (text size, font) keep the full width and come after the tiles. */
+.cw-dialog .cw-segments button {
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cw-muted);
+  font-size: 13px;
+}
+
+.cw-dialog .cw-segments button[aria-checked="true"] {
+  background: var(--cw-on);
+  color: var(--cw-link);
+  font-weight: 600;
+}
+
+/* Phones: the settings become tiles in two columns. Rows with their own controls (the font)
+   keep the full width and come after the tiles. */
 @media (pointer: coarse), (max-width: 480px) {
   /* On phones the panel comes up from the bottom and the terminal keeps the top part. */
   body.cw-panel {
@@ -618,8 +667,8 @@ dialog.cw-dialog:focus {
     height: 1.5em;
   }
 
-  .cw-menu-stepper,
-  label.cw-menu-item {
+  label.cw-menu-item,
+  .cw-menu-segmented {
     grid-column: 1 / -1;
     order: 1;
   }

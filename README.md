@@ -53,7 +53,7 @@ runs Claude Code.
 - Tool bar with a Keys button that opens Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter
   buttons for phones, and a tabbed Menu for everything else: a panel beside the terminal (below
   it on phones) that the terminal makes room for, so tmux gets the new size and stays usable.
-- Text size, font, light or dark theme and an optional screen wake lock, remembered per
+- Text size (a slider in the tool bar), font, a light, dark or as-the-browser theme and an optional screen wake lock, remembered per
   browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.
 - Reconnects by itself after a container restart, a network change or phone sleep.

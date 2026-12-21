@@ -6,18 +6,20 @@ let browser;
 before(async () => { browser = await openBrowser(); });
 after(async () => { await browser.close(); });
 
-test('should change the text size from the menu and remember it', async () => {
+test('should change the text size with the slider in the tool bar and remember it', async () => {
   const { page, context } = await openPage(browser);
   const before = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
-  await openMenu(page);
-  await page.click('#cw-menu button[aria-label="Larger text"]');
-  await page.click('#cw-menu button[aria-label="Larger text"]');
+  const slider = page.locator('#cw-bar #cw-size input[type=range]');
+  assert.equal(await slider.inputValue(), String(before.size), 'it shows the size in use');
+  await slider.fill(String(before.size + 2));
   const after = await page.evaluate(() => ({ size: window.term.options.fontSize, cols: window.term.cols }));
   assert.equal(after.size, before.size + 2);
   assert.ok(after.cols < before.cols);
   await page.reload();
   await pageReady(page);
   await page.waitForFunction((size) => window.term.options.fontSize === size, before.size + 2);
+  assert.equal(await slider.inputValue(), String(before.size + 2));
+  assert.equal(await page.locator('#cw-menu button[aria-label="Larger text"]').count(), 0, 'no longer in the menu');
   await context.close();
 });
 
@@ -102,10 +104,18 @@ test('should switch to the light theme and another font, and remember both', asy
     isLight: document.body.classList.contains('cw-light'),
     bar: getComputedStyle(document.getElementById('cw-bar')).backgroundColor
   }));
+  await page.emulateMedia({ colorScheme: 'dark' });
   const dark = await look();
   assert.equal(dark.isLight, false);
   await openMenu(page);
-  await menuEntry(page, 'Light theme').click();
+  const theme = (label) => page.locator('#cw-menu .cw-segments [role=radio]', { hasText: label });
+  assert.equal(await theme('Browser').getAttribute('aria-checked'), 'true', 'as the browser is set, by default');
+  // Browser follows the device's own setting, and its changes.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(() => document.body.classList.contains('cw-light'));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() => !document.body.classList.contains('cw-light'));
+  await theme('Light').click();
   await page.locator('#cw-menu select').selectOption({ label: 'Courier' });
   const light = await look();
   assert.equal(light.background, '#ffffff');
@@ -118,9 +128,17 @@ test('should switch to the light theme and another font, and remember both', asy
   assert.equal(reloaded.background, '#ffffff');
   assert.match(reloaded.font, /Courier New/);
   await openMenu(page);
-  assert.equal(await menuEntry(page, 'Light theme').getAttribute('aria-checked'), 'true');
-  await menuEntry(page, 'Light theme').click();
+  assert.equal(await theme('Light').getAttribute('aria-checked'), 'true');
+  // Light stays light whatever the device says; Dark is dark.
+  await theme('Dark').click();
   assert.equal((await look()).background, dark.background);
+  await page.emulateMedia({ colorScheme: 'light' });
+  assert.equal((await look()).isLight, false);
+  // The arrow keys move the choice too.
+  await theme('Dark').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await theme('Light').getAttribute('aria-checked'), 'true');
+  assert.equal((await look()).isLight, true);
   await context.close();
 });
 
@@ -234,7 +252,7 @@ test('should lay the menu out in two columns on a phone and highlight switched-o
   assert.ok(tiles[1].left > tiles[0].right - 1);
   const wide = await page.evaluate(() => {
     const list = document.querySelector('#cw-menu .cw-menu-list').getBoundingClientRect().width;
-    return [...document.querySelectorAll('#cw-menu .cw-menu-stepper, #cw-menu label.cw-menu-item')].map((e) => e.getBoundingClientRect().width / list);
+    return [...document.querySelectorAll('#cw-menu .cw-menu-segmented, #cw-menu label.cw-menu-item')].map((e) => e.getBoundingClientRect().width / list);
   });
   assert.equal(wide.length, 2);
   assert.ok(wide.every((share) => share > 0.95), JSON.stringify(wide));
