@@ -36,6 +36,7 @@ up() {
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
 		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
 		-e STATUS_DIR="$STATE/status" -v "$STATE/status:$STATE/status" \
+		-e TRUSTED_DEVICES="$STATE/status/trusted-devices" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \

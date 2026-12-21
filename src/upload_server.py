@@ -5,6 +5,7 @@ Listens on a unix socket that only Caddy can reach. The page posts a pasted, dro
 or picked file here; the file is saved under UPLOAD_DIR and its path is returned, which the page
 then types into the terminal for Claude Code to pick up.
 """
+import hashlib
 import json
 import os
 import re
@@ -47,6 +48,13 @@ STATUS_DIR = os.environ.get("STATUS_DIR", "")
 DEFAULT_STATUS_FILE = "_default"
 MAX_STATUS_BYTES = 4096
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
+# Browsers marked as trusted in the menu: attaching from one sends no ON_ATTACH message. One
+# line per device, "<SHA-256 of its key>\t<label>\t<date>"; the key itself is only in the
+# browser's cookie, which the proxy hands to host/start.sh with the login. Empty: off.
+TRUSTED_DEVICES = os.environ.get("TRUSTED_DEVICES", "")
+DEVICE_COOKIE = "claude_web_device"
+DEVICE_KEY = re.compile(r"^[0-9a-f]{64}$")
+DEVICE_COOKIE_DAYS = 400
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 MAX_JSON_BYTES = 1024
@@ -297,8 +305,36 @@ TTYD_VERSION = read_ttyd_version()
 def page_config(user):
     """Settings and facts the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
-            "hasStatus": bool(STATUS_DIR),
+            "hasStatus": bool(STATUS_DIR), "canTrust": bool(TRUSTED_DEVICES),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
+
+
+def device_digest(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def trusted_lines():
+    try:
+        with open(TRUSTED_DEVICES, encoding="utf-8") as handle:
+            return [line for line in handle.read().splitlines() if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+def write_trusted(lines):
+    """Replaces the list in one step, readable by its owner only."""
+    temporary = TRUSTED_DEVICES + ".new"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("".join(line + "\n" for line in lines))
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, TRUSTED_DEVICES)
+
+
+def device_label(user_agent):
+    """A short name for the list, from the browser's description: harmless characters only."""
+    label = re.sub(r"[^A-Za-z0-9 ._()-]", "", user_agent or "")[:60].strip()
+    return label or "browser"
 
 
 def clean_number(value, low, high):
@@ -531,6 +567,12 @@ class Handler(BaseHTTPRequestHandler):
         if name == "config.json":
             self.send_json(200, page_config((self.headers.get(AUTH_HEADER) or "")[:MAX_LOGGED_TEXT]))
             return
+        if name == "device.json" and TRUSTED_DEVICES:
+            if not self.headers.get(AUTH_HEADER):
+                self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+                return
+            self.send_json(200, self.device_state())
+            return
         if name == "sessions.json" and START_SCRIPT:
             # Names and folders of the sessions: only for a request that came through the proxy.
             if not self.headers.get(AUTH_HEADER):
@@ -607,7 +649,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         routes = {"/_paste/upload": "upload", "/_paste/sessions/end": "end",
-                  "/_paste/sessions/rename": "rename"}
+                  "/_paste/sessions/rename": "rename", "/_paste/device": "device"}
         action = routes.get(self.path)
         if action is None:
             self.send_failure(404, "not_found", "Not found.")
@@ -621,8 +663,69 @@ class Handler(BaseHTTPRequestHandler):
             return
         if action == "upload":
             self.receive_upload()
+        elif action == "device":
+            self.change_device()
         else:
             self.change_session(action)
+
+    def device_key(self):
+        """The trusted-device key this browser sent, if it has one of the right form."""
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == DEVICE_COOKIE and DEVICE_KEY.match(value):
+                return value
+        return None
+
+    def device_state(self):
+        key = self.device_key()
+        lines = trusted_lines()
+        trusted = key is not None and any(line.startswith(device_digest(key) + "\t") for line in lines)
+        return {"trusted": trusted, "count": len(lines)}
+
+    def device_cookie(self, value, days):
+        # Secure when the proxy says the page came over HTTPS; never readable by page scripts.
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict%s" % (DEVICE_COOKIE, value, days * 86400, secure)
+
+    def change_device(self):
+        """Trust this browser (a new key, its digest written down) or forget it."""
+        if not TRUSTED_DEVICES:
+            self.send_failure(404, "not_found", "Not found.")
+            return
+        try:
+            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", "0")), MAX_JSON_BYTES)))
+            wanted = body.get("action")
+        except (ValueError, AttributeError):
+            wanted = None
+        if wanted not in ("trust", "forget"):
+            self.send_failure(400, "bad_request", "Request refused.")
+            return
+        key = self.device_key()
+        lines = trusted_lines()
+        if key is not None:
+            lines = [line for line in lines if not line.startswith(device_digest(key) + "\t")]
+        try:
+            if wanted == "trust":
+                key = secrets.token_hex(32)
+                stamp = time.strftime("%Y-%m-%d", time.gmtime())
+                lines.append("%s\t%s\t%s" % (device_digest(key), device_label(self.headers.get("User-Agent")), stamp))
+                cookie = self.device_cookie(key, DEVICE_COOKIE_DAYS)
+            else:
+                cookie = self.device_cookie("", 0)
+            write_trusted(lines)
+        except OSError as error:
+            print("trusted devices: %s" % error, file=sys.stderr)
+            self.send_failure(500, "not_saved", "The list of trusted devices could not be saved.")
+            return
+        self.audit("trust_device" if wanted == "trust" else "forget_device")
+        body = json.dumps({"trusted": wanted == "trust", "count": len(lines)}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(body)
 
     def receive_upload(self):
         try:

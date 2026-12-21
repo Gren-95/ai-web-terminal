@@ -64,7 +64,9 @@ export async function waitForScreen(page, pattern) {
     const buffer = window.term.buffer.active;
     let text = '';
     for (let row = 0; row < buffer.length; row += 1) {
-      text += buffer.getLine(row).translateToString(true) + '\n';
+      // A row the terminal wrapped continues the one before, so a long line is matched whole.
+      const line = buffer.getLine(row);
+      text += (row > 0 && !line.isWrapped ? '\n' : '') + line.translateToString(true);
     }
     return new RegExp(source, flags).test(text);
   }, { source: pattern.source, flags: pattern.flags });

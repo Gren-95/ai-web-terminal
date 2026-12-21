@@ -30,6 +30,10 @@ ON_ATTACH=
 # session changes land in the same file.
 AUDIT_LOG=
 
+# Browsers trusted in the menu send no ON_ATTACH message: the file the upload server writes
+# (TRUSTED_DEVICES in the container, the same path). See docs/hardening.md.
+TRUSTED_DEVICES=
+
 # Tool bar meters (context window and usage limit). Directory where host/statusline.py
 # saves the numbers; give the container the same path in STATUS_DIR and mount it there.
 # Also set host/statusline.py as the statusLine command in Claude Code's settings.json.

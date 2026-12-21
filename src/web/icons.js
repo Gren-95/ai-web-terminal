@@ -27,7 +27,8 @@
     pencil: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
     send: 'M4 12l16-8-6 16-3-7z M11 13l9-9',
     clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2',
-    cursor: 'M12 4v16 M9 4h6 M9 20h6'
+    cursor: 'M12 4v16 M9 4h6 M9 20h6',
+    shield: 'M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z M9 12l2 2 4-4'
   };
 
   function icon(name) {
