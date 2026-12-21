@@ -78,7 +78,7 @@ test('should apply sticky Ctrl and Alt to the next typed character only', async 
   await context.close();
 });
 
-test('should put the tool bar above the terminal by default, and below when switched off, and remember it', async () => {
+test('should put the tool bar above the terminal by default, and below when switched on, and remember it', async () => {
   const { page, context } = await openPage(browser);
   const layout = () => page.evaluate(() => {
     const bar = document.getElementById('cw-bar').getBoundingClientRect();
@@ -90,7 +90,8 @@ test('should put the tool bar above the terminal by default, and below when swit
   assert.equal(above.terminalTop, above.barBottom);
   assert.equal(above.terminalBottom, 600);
   await openMenu(page);
-  await menuEntry(page, 'Tool bar above').click();
+  assert.equal(await menuEntry(page, 'Tool bar below').getAttribute('aria-checked'), 'false', 'off: above');
+  await menuEntry(page, 'Tool bar below').click();
   await closeMenu(page);
   const below = await layout();
   assert.equal(below.terminalTop, 0);
@@ -102,7 +103,8 @@ test('should put the tool bar above the terminal by default, and below when swit
   await pageReady(page);
   assert.equal((await layout()).terminalTop, 0, 'the choice of the bottom is kept');
   await openMenu(page);
-  await menuEntry(page, 'Tool bar above').click();
+  assert.equal(await menuEntry(page, 'Tool bar below').getAttribute('aria-checked'), 'true');
+  await menuEntry(page, 'Tool bar below').click();
   await closeMenu(page);
   await context.close();
 });
