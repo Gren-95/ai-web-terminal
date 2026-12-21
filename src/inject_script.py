@@ -3,17 +3,23 @@
 
 Usage: inject_script.py <ttyd-index.html> <output.html>
 """
+import os
 import re
 import sys
 
+# Script and style addresses carry the version, so a browser never mixes files of two versions
+# it kept in its cache (the tool bar then fails to start).
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.txt"), encoding="utf-8") as _handle:
+    VERSION = _handle.read().strip()
+
 SCRIPTS = ["common.js", "icons.js", "bar.js", "menu.js", "upload.js", "sessions.js", "download.js",
            "display.js", "theme.js", "meters.js", "touch.js", "copy.js", "clipboard.js", "compose.js", "notify.js", "devices.js", "about.js", "reconnect.js", "idle.js"]
-SCRIPT_TAGS = "".join('<script src="/_paste/%s"></script>' % name for name in SCRIPTS)
+SCRIPT_TAGS = "".join('<script src="/_paste/%s?v=%s"></script>' % (name, VERSION) for name in SCRIPTS)
 # ttyd's page has no viewport tag, so phones would lay it out at desktop width.
 HEAD_TAGS = (
     '<meta name="viewport" content="width=device-width, initial-scale=1, '
     'interactive-widget=resizes-content">'
-    '<link rel="stylesheet" href="/_paste/claude-web.css">'
+    '<link rel="stylesheet" href="/_paste/claude-web.css?v=' + VERSION + '">'
     '<link rel="icon" type="image/png" sizes="32x32" href="/_paste/icon-32.png">'
     '<link rel="icon" type="image/png" sizes="192x192" href="/_paste/icon-192.png">'
     # The manifest sits behind the login, so the browser must send cookies for it.
@@ -22,17 +28,23 @@ HEAD_TAGS = (
     '<meta name="mobile-web-app-capable" content="yes">'
     '<meta name="theme-color" content="#111111">'
     # Must run before ttyd's own script in the body opens the websocket.
-    '<script src="/_paste/socket.js"></script>'
+    '<script src="/_paste/socket.js?v=' + VERSION + '"></script>'
 )
 # If the page scripts did not load (the upload endpoint was still starting when the page
-# was fetched), the page has no tool bar. This inline check notices and loads the page
-# again, a few times at most.
+# was fetched), the page has no tool bar. This inline check notices and loads the page again,
+# waiting longer each time (up to half a minute). Tries older than ten minutes are forgotten,
+# and after five a Reload button says what happened, so the page is never left bare in silence.
 SELF_CHECK = (
     "<script>window.addEventListener('load',function(){setTimeout(function(){"
-    "var key='claude-web-reloads',tries=Number(sessionStorage.getItem(key)||0);"
+    "var key='claude-web-reloads',now=Date.now(),kept={};"
+    "try{kept=JSON.parse(sessionStorage.getItem(key)||'{}');}catch(e){}"
     "if(window.claudeWeb&&window.claudeWeb.bar){sessionStorage.removeItem(key);return;}"
-    "if(tries<5){sessionStorage.setItem(key,String(tries+1));"
-    "setTimeout(function(){location.reload();},1000*Math.pow(2,tries));}"
+    "var tries=now-(kept.at||0)<600000?kept.tries||0:0;"
+    "sessionStorage.setItem(key,JSON.stringify({tries:tries+1,at:now}));"
+    "if(tries>=5){var b=document.createElement('button');b.id='cw-reload';"
+    "b.textContent='The tools did not load. Reload';b.onclick=function(){location.reload();};"
+    "document.body.appendChild(b);}"
+    "setTimeout(function(){location.reload();},Math.min(30000,1000*Math.pow(2,tries)));"
     "},2000);});</script>"
 )
 # ttyd's own favicon, replaced by the project icon above.

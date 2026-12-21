@@ -71,7 +71,18 @@
     return Math.round(seconds / 3600) + ' h ago';
   }
 
+  // A window whose reset time has passed starts again from nothing, whatever was last seen.
+  function current(window) {
+    if (!window || !window.resetsAt || window.resetsAt > Date.now() / 1000) {
+      return window;
+    }
+    return { percent: 0, resetsAt: null, wasReset: true };
+  }
+
   function describeReset(window) {
+    if (window.wasReset) {
+      return ', reset since';
+    }
     if (!window.resetsAt) {
       return '';
     }
@@ -107,8 +118,11 @@
     }
     var ageSeconds = status.updated ? Date.now() / 1000 - status.updated : 0;
     var updated = status.updated ? ' Updated ' + describeAge(ageSeconds) + '.' : '';
+    var usageAge = status.usageUpdated ? Date.now() / 1000 - status.usageUpdated : ageSeconds;
+    var usageUpdated = status.usageUpdated ? ' Updated ' + describeAge(usageAge) + '.' : updated;
+    status.usage = { fiveHour: current(status.usage.fiveHour), sevenDay: current(status.usage.sevenDay) };
     var model = status.model ? ' (' + status.model + ')' : '';
-    group.classList.toggle('cw-meters-stale', ageSeconds > STALE_SECONDS);
+    group.classList.toggle('cw-meters-stale', Math.min(ageSeconds, usageAge) > STALE_SECONDS);
     showMeter(contextMeter, 'Ctx', status.context.percent,
       'Context window: ' + Math.round(status.context.percent || 0) + '% used' + model + '.' + updated);
     // One meter for the usage limits: whichever window is closer to full. The other one
@@ -118,7 +132,7 @@
     var isWeekCloser = sevenDay && (!fiveHour || sevenDay.percent > fiveHour.percent);
     var shown = isWeekCloser ? sevenDay : fiveHour;
     showMeter(usageMeter, isWeekCloser ? '7d' : '5h', shown ? shown.percent : null,
-      describeUsage(status.usage) + '.' + updated);
+      describeUsage(status.usage) + '.' + usageUpdated);
   }
 
   async function refresh() {

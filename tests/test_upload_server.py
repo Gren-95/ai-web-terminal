@@ -611,7 +611,7 @@ class HttpTest(unittest.TestCase):
         status, result = self.get_status()
         self.assertEqual(status, 200)
         self.assertEqual(result["status"], {
-            "updated": 1700000000, "model": "Opus", "context": {"percent": 41.5},
+            "updated": 1700000000, "usageUpdated": 1700000000, "model": "Opus", "context": {"percent": 41.5},
             "usage": {"fiveHour": {"percent": 17, "resetsAt": 1700003600}, "sevenDay": None}})
         _, result = self.get_status("?session=blog")
         self.assertEqual(result["status"]["context"]["percent"], 80)
@@ -626,8 +626,25 @@ class HttpTest(unittest.TestCase):
                                                  "sevenDay": {"percent": 5, "resetsAt": -1}}})
         _, result = self.get_status()
         self.assertEqual(result["status"], {
-            "updated": None, "model": None, "context": {"percent": None},
+            "updated": None, "usageUpdated": None, "model": None, "context": {"percent": None},
             "usage": {"fiveHour": None, "sevenDay": {"percent": 5, "resetsAt": None}}})
+
+    def test_should_take_the_newest_usage_limits_of_any_session(self):
+        self.write_status("_default", {"updated": 1700000000, "context": {"percent": 30},
+                                       "usage": {"fiveHour": {"percent": 10, "resetsAt": 1700003600}}})
+        self.write_status("_usage", {"updated": 1700000500, "usage": {"fiveHour": {"percent": 25, "resetsAt": 1700003600}}})
+        _, result = self.get_status()
+        self.assertEqual((result["status"]["usage"]["fiveHour"]["percent"], result["status"]["usageUpdated"]), (25, 1700000500))
+        self.assertEqual((result["status"]["context"]["percent"], result["status"]["updated"]), (30, 1700000000))
+        # Older shared numbers do not replace the session's own.
+        self.write_status("_usage", {"updated": 1690000000, "usage": {"fiveHour": {"percent": 99}}})
+        _, result = self.get_status()
+        self.assertEqual(result["status"]["usage"]["fiveHour"]["percent"], 10)
+
+    def test_should_show_shared_usage_for_a_session_with_no_numbers_of_its_own(self):
+        self.write_status("_usage", {"updated": 1700000500, "usage": {"sevenDay": {"percent": 3, "resetsAt": None}}})
+        _, result = self.get_status("?session=nothing_here")
+        self.assertEqual((result["status"]["context"]["percent"], result["status"]["usage"]["sevenDay"]["percent"]), (None, 3))
 
     def test_should_return_no_status_for_unreadable_file(self):
         for content in ("not json", "[1, 2]", ""):

@@ -1,5 +1,5 @@
 /* Layout added around ttyd's terminal: the terminal fills the page, the tool bar sits
-   below it. The body is pinned to the visible area: --cw-viewport-height and
+   above it (below, if chosen in the menu). The body is pinned to the visible area: --cw-viewport-height and
    --cw-viewport-top follow it when a phone keyboard opens (see bar.js). */
 /* Colours of the page around the terminal. The terminal's own colours are set in
    theme.js. */
@@ -71,46 +71,89 @@ body {
   margin: 0;
 }
 
+/* Above the terminal's own layers, so nothing xterm draws can cover it. */
 #cw-bar {
+  position: relative;
+  z-index: 5;
   flex: 0 0 auto;
   display: flex;
-  gap: 8px;
+  gap: 4px;
   align-items: center;
-  padding: 4px 8px;
+  padding: 5px 8px;
   overflow: hidden;
   background: var(--cw-bar);
   border-top: 1px solid var(--cw-line);
   font: 14px system-ui, sans-serif;
 }
 
+/* Bar buttons are quiet: no box until pointed at or switched on. */
 #cw-bar button {
   flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid var(--cw-border);
-  border-radius: 8px;
-  background: var(--cw-control);
-  color: var(--cw-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--cw-muted);
   font: inherit;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
+#cw-bar button:active {
+  background: var(--cw-hover);
+}
+
 #cw-bar button:focus-visible {
   outline: 2px solid var(--cw-focus);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
-#cw-bar button[aria-pressed="true"] {
-  background: var(--cw-text);
-  color: var(--cw-surface);
-}
-
+#cw-bar button[aria-pressed="true"],
 #cw-bar button[aria-expanded="true"] {
   background: var(--cw-on);
-  border-color: var(--cw-on-edge);
-  color: var(--cw-on-text);
+  color: var(--cw-link);
+}
+
+/* The key buttons look like keys: raised a little, in the terminal's own letters. */
+#cw-bar button.cw-key {
+  min-width: 40px;
+  padding: 4px 9px;
+  background: var(--cw-control);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.28);
+  color: var(--cw-text);
+  font: 500 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+#cw-bar button.cw-key:active {
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+#cw-bar button.cw-key[aria-pressed="true"] {
+  background: var(--cw-on);
+  box-shadow: inset 0 0 0 1px var(--cw-on-edge);
+  color: var(--cw-link);
+}
+
+/* Shown by the page's own check when the tools did not load (inject_script.py). */
+#cw-reload {
+  position: fixed;
+  z-index: 50;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #d9a400;
+  color: #111;
+  font: 600 14px system-ui, sans-serif;
 }
 
 .cw-bar-start,
@@ -216,11 +259,12 @@ body.cw-keys #cw-keys {
   }
 }
 
-/* Setting: tool bar above the terminal. */
+/* Tool bar above the terminal (the default); in an installed app, clear of the status bar. */
 body.cw-bar-top #cw-bar {
   order: -1;
   border-top: 0;
   border-bottom: 1px solid var(--cw-line);
+  padding-top: max(5px, env(safe-area-inset-top));
 }
 
 @media (pointer: coarse) {
@@ -239,6 +283,10 @@ body.cw-bar-top #cw-bar {
     min-width: 40px;
     min-height: 40px;
     padding: 4px 8px;
+  }
+
+  #cw-bar button.cw-key {
+    min-height: 38px;
   }
 }
 
@@ -756,9 +804,10 @@ dialog.cw-dialog::backdrop {
     min-width: 0;
     justify-content: flex-start;
     overflow: hidden;
-    border-radius: 999px;
     background: var(--cw-field);
+    box-shadow: inset 0 0 0 1px var(--cw-line);
     color: var(--cw-muted);
+    font-weight: 400;
     text-align: left;
     text-overflow: ellipsis;
   }
@@ -779,17 +828,28 @@ dialog.cw-dialog::backdrop {
     row-gap: 6px;
   }
 
+  /* Seven keys across, the same width each, so none is cut in half at the edge; the others
+     are a swipe away. Above the bar's buttons when the bar is at the bottom, below them at
+     the top: either way next to the terminal. */
   body.cw-keys #cw-keys {
     order: -1;
     flex: 1 0 100%;
     max-width: none;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 6 * 6px) / 7);
     gap: 6px;
+    scroll-snap-type: x mandatory;
+  }
+
+  body.cw-bar-top.cw-keys #cw-keys {
+    order: 10;
   }
 
   body.cw-keys #cw-keys .cw-key {
-    flex: 1 0 auto;
-    min-width: 42px;
-    padding: 4px 6px;
+    min-width: 0;
+    padding: 4px 2px;
+    scroll-snap-align: start;
   }
 
   /* What Claude Code is answered with comes first, so it fits without scrolling: Esc to stop,
