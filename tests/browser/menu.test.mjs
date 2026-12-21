@@ -268,14 +268,14 @@ test('should allow a device seen lately from the Devices tab, and remove it agai
 });
 
 
-test('should start phones at half the old text size, whatever size was chosen before', async () => {
+test('should start phones at the small phone text size, whatever size was chosen before', async () => {
   const { page, context } = await openPage(browser, { phone: true });
-  assert.equal(await page.evaluate(() => window.term.options.fontSize), 7);
+  assert.equal(await page.evaluate(() => window.term.options.fontSize), 8);
   // A size kept from before the change (one name for all screens) does not hold on a phone.
   await page.evaluate(() => window.localStorage.setItem('claude-web-font-size', '16'));
   await page.reload();
   await pageReady(page);
-  assert.equal(await page.evaluate(() => window.term.options.fontSize), 7);
-  assert.ok(await page.evaluate(() => window.term.cols) >= 80, 'about 90 columns on a phone');
+  assert.equal(await page.evaluate(() => window.term.options.fontSize), 8);
+  assert.ok(await page.evaluate(() => window.term.cols) >= 75, 'about 80 columns on a phone');
   await context.close();
 });

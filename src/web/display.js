@@ -3,14 +3,14 @@
 (function () {
   'use strict';
 
-  // Phones keep a size of their own: small by default (PHONE_FONT, about 90 columns on most),
+  // Phones keep a size of their own: small by default (PHONE_FONT, about 80 columns on most),
   // under a new name since that default was halved, so a size chosen before does not hold.
   var IS_PHONE = window.matchMedia('(max-width: 480px)').matches;
   var FONT_SETTING = IS_PHONE ? 'claude-web-font-size-phone' : 'claude-web-font-size';
   var WAKE_SETTING = 'claude-web-wake-lock';
   var MIN_FONT = 6;
   var MAX_FONT = 32;
-  var PHONE_FONT = 7;
+  var PHONE_FONT = 8;
   var menu = window.claudeWeb.menu;
   var bar = window.claudeWeb.bar;
   var wakeLock = null;
