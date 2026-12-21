@@ -112,20 +112,19 @@ test('should keep Menu, Keys and File in place on a phone, with the keys in a ro
   const layout = await page.evaluate(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect();
     const menu = box('#cw-bar button[aria-label="Open the menu"]');
-    const write = box('#cw-bar button.cw-write');
     const file = box('#cw-bar button[aria-label^="Upload a file"]');
     const group = document.getElementById('cw-keys');
     const edge = group.getBoundingClientRect();
-    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right, writeBetween: write.left > menu.right && write.right < file.left,
+    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right,
       keysBelow: group.getBoundingClientRect().top >= menu.bottom,
       // Seven whole keys across, none cut off at the edge; the rest a swipe away.
       whole: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left >= edge.left - 1 && r.right <= edge.right + 1; }).length,
       cut: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left < edge.right - 1 && r.right > edge.right + 1; }).length };
   });
-  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.writeBetween && layout.keysBelow, JSON.stringify(layout));
+  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.keysBelow, JSON.stringify(layout));
   assert.deepEqual([layout.whole, layout.cut], [7, 0], JSON.stringify(layout));
   const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).map((l) => l.textContent));
-  assert.deepEqual(labels, ['Write a message…'], 'Menu, Keys and File are icons, the message field keeps its words');
+  assert.deepEqual(labels, [], 'Menu, Keys and File are icons');
   await context.close();
 });
 

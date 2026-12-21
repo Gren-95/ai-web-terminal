@@ -68,12 +68,6 @@ If text is selected in the terminal, that selection is shown instead.
 
 ## Phones
 
-- **Write a message…** in the tool bar opens a text box where the phone keyboard works as
-  anywhere else: autocorrect, dictation, swipe typing, several lines. The last lines of the
-  screen show above it, to answer a question without closing it. **Send** types the message
-  and presses Enter (Ctrl+Enter does the same); **Insert** types it only. Several lines go as
-  one paste, so Claude Code takes them as one message. Recent messages can be used again, and
-  an unsent one is kept when the box is closed.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered
   with first: Esc, Shift+Tab, Up, Down, Enter, Ctrl+C, then Tab, Ctrl, Alt, Left and Right.
   The Keys button folds the row away, and the choice is kept.
