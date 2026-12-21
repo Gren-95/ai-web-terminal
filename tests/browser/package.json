@@ -7,6 +7,6 @@
     "test:serial": "node --test --test-concurrency=1"
   },
   "devDependencies": {
-    "playwright-core": "^1.49.0"
+    "playwright-core": "^1.66.1"
   }
 }
