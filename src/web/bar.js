@@ -5,7 +5,9 @@
   'use strict';
 
   var KEYS_SETTING = 'claude-web-keys';
-  var TOP_SETTING = 'claude-web-bar-top';
+  // Where the bar goes. Above the terminal unless chosen otherwise; a new name since the top
+  // became the default, so an old choice of the bottom (then the default) does not hold it there.
+  var TOP_SETTING = 'claude-web-bar-place';
   var KEYS = [
     { label: 'Esc', name: 'Escape', sequence: '\x1b' },
     { label: 'Tab', name: 'Tab', sequence: '\t' },
@@ -175,7 +177,7 @@
   function setOnTop(isTop, shouldRemember) {
     document.body.classList.toggle('cw-bar-top', isTop);
     if (shouldRemember) {
-      window.localStorage.setItem(TOP_SETTING, isTop ? 'on' : 'off');
+      window.localStorage.setItem(TOP_SETTING, isTop ? 'top' : 'bottom');
     }
     refit();
   }
@@ -185,7 +187,7 @@
   // Code is answered), wider screens with them folded; a choice made with Keys is kept.
   var savedKeys = window.localStorage.getItem(KEYS_SETTING);
   setKeysShown(savedKeys ? savedKeys === 'on' : PHONE.matches, false);
-  setOnTop(window.localStorage.getItem(TOP_SETTING) === 'on', false);
+  setOnTop(window.localStorage.getItem(TOP_SETTING) !== 'bottom', false);
 
   // Pin the page to the visible area, so the terminal and the bar stay above a phone
   // keyboard. Android shrinks the page itself; iOS keeps the page and moves the visible
@@ -196,6 +198,12 @@
     var viewport = window.visualViewport;
     var root = document.documentElement;
     isFollowQueued = false;
+    // A tab in the background, or one coming back, can report almost no height for a moment.
+    // Taken as it is, the page would shrink to that and the bar would be gone until the next
+    // change; the next real measurement follows anyway.
+    if (viewport.height < 120) {
+      return;
+    }
     root.style.setProperty('--cw-viewport-height', viewport.height + 'px');
     root.style.setProperty('--cw-viewport-top', viewport.offsetTop + 'px');
     refit();

@@ -45,6 +45,8 @@ MAX_LOGGED_TEXT = 300
 # (same path as STATUS_DIR in host/start.conf). Empty turns the tool bar meters off.
 STATUS_DIR = os.environ.get("STATUS_DIR", "")
 DEFAULT_STATUS_FILE = "_default"
+# The newest usage limit numbers of any Claude Code on the host (host/statusline.py).
+SHARED_USAGE_FILE = "_usage"
 MAX_STATUS_BYTES = 4096
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 
@@ -405,25 +407,42 @@ def clean_window(window):
     return {"percent": window["percent"], "resetsAt": clean_number(window.get("resetsAt"), 0, 1e11)}
 
 
-def read_status(session):
-    """Context and usage numbers saved for a session, or None if there are none."""
-    path = os.path.join(STATUS_DIR, (session or DEFAULT_STATUS_FILE) + ".json")
+def read_status_file(name):
     try:
-        with open(path, encoding="utf-8") as handle:
+        with open(os.path.join(STATUS_DIR, name + ".json"), encoding="utf-8") as handle:
             data = json.loads(handle.read(MAX_STATUS_BYTES))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict):
-        return None
-    context = data.get("context") if isinstance(data.get("context"), dict) else {}
+    return data if isinstance(data, dict) else None
+
+
+def clean_usage(data):
     usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    return {"fiveHour": clean_window(usage.get("fiveHour")), "sevenDay": clean_window(usage.get("sevenDay"))}
+
+
+def read_status(session):
+    """Context and usage numbers saved for a session, or None if there are none. The usage
+    limits are the account's, so the newest numbers any Claude Code on the host saw
+    (SHARED_USAGE_FILE) are used when they are newer than the session's own."""
+    data = read_status_file(session or DEFAULT_STATUS_FILE)
+    shared = read_status_file(SHARED_USAGE_FILE)
+    if data is None and shared is None:
+        return None
+    data = data or {}
+    context = data.get("context") if isinstance(data.get("context"), dict) else {}
     model = data.get("model")
+    updated = clean_number(data.get("updated"), 0, 1e11)
+    usage, usage_updated = clean_usage(data), updated
+    shared_updated = clean_number(shared.get("updated"), 0, 1e11) if shared else None
+    if shared_updated and (usage_updated is None or shared_updated > usage_updated):
+        usage, usage_updated = clean_usage(shared), shared_updated
     return {
-        "updated": clean_number(data.get("updated"), 0, 1e11),
+        "updated": updated,
+        "usageUpdated": usage_updated,
         "model": model[:MAX_LOGGED_TEXT] if isinstance(model, str) else None,
         "context": {"percent": clean_number(context.get("percent"), 0, 100)},
-        "usage": {"fiveHour": clean_window(usage.get("fiveHour")),
-                  "sevenDay": clean_window(usage.get("sevenDay"))},
+        "usage": usage,
     }
 
 
@@ -472,7 +491,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self.send_json(status, {"success": False, "error": {"message": message, "code": code}})
 
-    def send_web_file(self, name):
+    def send_web_file(self, name, query=""):
         extension = os.path.splitext(name)[1]
         path = os.path.join(WEB_DIR, name)
         is_known = WEB_FILE_NAME.match(name) and extension in CONTENT_TYPES and os.path.isfile(path)
@@ -484,7 +503,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", CONTENT_TYPES[extension])
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        # Asked for with this version (index.html does): the same address never changes.
+        is_versioned = urllib.parse.parse_qs(query).get("v", [""])[0] == VERSION
+        self.send_header("Cache-Control", "max-age=31536000, immutable" if is_versioned else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
@@ -636,7 +657,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_sessions()
             return
-        self.send_web_file(name)
+        self.send_web_file(name, url.query)
 
     def choose_upload_path(self, head):
         """Where to save the upload. Sends the error and returns None if it is refused.

@@ -60,16 +60,26 @@ class StatuslineTest(unittest.TestCase):
         self.assertEqual(status["usage"]["sevenDay"], {"percent": 5, "resetsAt": 1700600000})
         self.assertEqual(status["model"], "Opus")
         self.assertIsInstance(status["updated"], int)
-        self.assertEqual(self.saved_files(), ["_default.json"])
+        self.assertEqual(self.saved_files(), ["_default.json", "_usage.json"])
 
     def test_should_save_named_session_under_its_short_name(self):
         self.run_main(SAMPLE, session="claude-web-blog")
-        self.assertEqual(self.saved_files(), ["blog.json"])
+        self.assertEqual(self.saved_files(), ["_usage.json", "blog.json"])
 
     def test_should_not_save_outside_tmux_or_for_other_sessions(self):
         for session in (None, "someone-else", "claude-web-../../etc", "claude-web-a b", "claude-webby",
                         "claude-web-" + "x" * 33):
             self.assertEqual(self.run_main(SAMPLE, session=session), SUMMARY)
+        # Only the account's usage limits, which every page shows: no session's own file.
+        self.assertEqual(self.saved_files(), ["_usage.json"])
+        self.assertEqual(set(self.saved("_usage")), {"updated", "usage"})
+
+    def test_should_share_usage_limits_from_any_claude_code(self):
+        self.run_main(SAMPLE, session=None)
+        self.assertEqual(self.saved("_usage")["usage"]["fiveHour"], {"percent": 17.2, "resetsAt": 1700003600})
+
+    def test_should_not_share_usage_when_there_are_no_limits(self):
+        self.run_main(dict(SAMPLE, rate_limits=None), session=None)
         self.assertEqual(self.saved_files(), [])
 
     def test_should_not_save_without_a_status_directory(self):
@@ -104,7 +114,7 @@ class StatuslineTest(unittest.TestCase):
         self.run_main(SAMPLE)
         mode = os.stat(os.path.join(self.status_dir, "_default.json")).st_mode & 0o777
         self.assertEqual(mode & 0o077, 0)
-        self.assertEqual(self.saved_files(), ["_default.json"])
+        self.assertEqual(self.saved_files(), ["_default.json", "_usage.json"])
 
     def test_should_read_quoted_and_plain_values_from_start_conf(self):
         self.write_conf("SESSION=web\nSTATUS_DIR=\"/a b\"\n# STATUSLINE_NEXT='x'\nnot a setting\n")

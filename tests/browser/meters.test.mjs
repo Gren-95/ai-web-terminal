@@ -118,3 +118,19 @@ test('should hide the meters with the menu switch and remember that', async () =
   assert.equal(await page.locator('#cw-meters').isVisible(), false);
   await context.close();
 });
+
+test('should show a usage window whose reset time has passed as started again', async () => {
+  writeFileSync(`${STATUS_DIR}/meters_reset.json`, JSON.stringify({
+    updated: now() - 600, model: 'Opus', context: { percent: 20, size: 200000 },
+    usage: { fiveHour: { percent: 88, resetsAt: now() - 60 }, sevenDay: { percent: 4, resetsAt: now() + 86400 } }
+  }));
+  const { page, context } = await openPage(browser, { path: '/?arg=meters_reset' });
+  await page.waitForFunction(() => document.querySelectorAll('#cw-meters .cw-meter-value').length === 2
+    && document.querySelector('#cw-meters .cw-meter:last-child .cw-meter-value')?.textContent !== '');
+  const shown = await meters(page);
+  const usage = shown.find((meter) => meter.label === '7d' || meter.label === '5h');
+  assert.equal(usage.label, '7d', 'the reset 5-hour window is at 0%, so the 7-day one is closer to full');
+  assert.equal(usage.value, '4%');
+  assert.match(usage.title, /5-hour limit: 0% used, reset since/);
+  await context.close();
+});

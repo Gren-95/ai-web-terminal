@@ -78,33 +78,36 @@ test('should apply sticky Ctrl and Alt to the next typed character only', async 
   await context.close();
 });
 
-test('should move the tool bar above the terminal when switched on, and remember it', async () => {
+test('should put the tool bar above the terminal by default, and below when switched off, and remember it', async () => {
   const { page, context } = await openPage(browser);
   const layout = () => page.evaluate(() => {
     const bar = document.getElementById('cw-bar').getBoundingClientRect();
     const terminal = document.getElementById('terminal-container').getBoundingClientRect();
     return { barTop: bar.top, barBottom: bar.bottom, terminalTop: terminal.top, terminalBottom: terminal.bottom, rows: window.term.rows };
   });
-  const below = await layout();
-  assert.equal(below.terminalTop, 0);
-  assert.equal(below.barTop, below.terminalBottom);
-  await openMenu(page);
-  await menuEntry(page, 'Tool bar above').click();
-  await closeMenu(page);
   const above = await layout();
   assert.equal(above.barTop, 0);
   assert.equal(above.terminalTop, above.barBottom);
   assert.equal(above.terminalBottom, 600);
-  assert.equal(above.rows, below.rows);
+  await openMenu(page);
+  await menuEntry(page, 'Tool bar above').click();
+  await closeMenu(page);
+  const below = await layout();
+  assert.equal(below.terminalTop, 0);
+  assert.equal(below.barTop, below.terminalBottom);
+  assert.equal(below.rows, above.rows);
   await typeLine(page, 'echo still-$((40+2))');
   assert.match(await screenText(page), /still-42/);
   await page.reload();
   await pageReady(page);
-  assert.equal((await layout()).barTop, 0);
+  assert.equal((await layout()).terminalTop, 0, 'the choice of the bottom is kept');
+  await openMenu(page);
+  await menuEntry(page, 'Tool bar above').click();
+  await closeMenu(page);
   await context.close();
 });
 
-test('should keep Menu, Keys and File in place on a phone, with the keys in a row above', async () => {
+test('should keep Menu, Keys and File in place on a phone, with the keys in a row next to the terminal', async () => {
   const { page, context } = await openPage(browser, { phone: true });
   const layout = await page.evaluate(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect();
@@ -112,10 +115,15 @@ test('should keep Menu, Keys and File in place on a phone, with the keys in a ro
     const write = box('#cw-bar button.cw-write');
     const file = box('#cw-bar button[aria-label^="Upload a file"]');
     const group = document.getElementById('cw-keys');
+    const edge = group.getBoundingClientRect();
     return { menuLeft: menu.left, fileRight: window.innerWidth - file.right, writeBetween: write.left > menu.right && write.right < file.left,
-      keysAbove: group.getBoundingClientRect().bottom <= menu.top, canScroll: group.scrollWidth > group.clientWidth };
+      keysBelow: group.getBoundingClientRect().top >= menu.bottom,
+      // Seven whole keys across, none cut off at the edge; the rest a swipe away.
+      whole: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left >= edge.left - 1 && r.right <= edge.right + 1; }).length,
+      cut: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left < edge.right - 1 && r.right > edge.right + 1; }).length };
   });
-  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.writeBetween && layout.keysAbove, JSON.stringify(layout));
+  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.writeBetween && layout.keysBelow, JSON.stringify(layout));
+  assert.deepEqual([layout.whole, layout.cut], [7, 0], JSON.stringify(layout));
   const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).map((l) => l.textContent));
   assert.deepEqual(labels, ['Write a message…'], 'Menu, Keys and File are icons, the message field keeps its words');
   await context.close();
