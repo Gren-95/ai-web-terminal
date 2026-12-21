@@ -243,3 +243,27 @@ test('should keep the menu a single column on desktop', async () => {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#cw-menu .cw-menu-list')).display), 'flex');
   await context.close();
 });
+
+test('should trust this device from the settings, and still show it after a reload', async () => {
+  const { page, context } = await openPage(browser);
+  await openMenu(page);
+  const entry = menuEntry(page, 'Trust this device');
+  await entry.waitFor();
+  assert.equal(await entry.getAttribute('aria-checked'), 'false');
+  await entry.click();
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('trusted'));
+  assert.equal(await entry.getAttribute('aria-checked'), 'true');
+  const cookies = await context.cookies();
+  const key = cookies.find((c) => c.name === 'claude_web_device');
+  assert.ok(key && key.httpOnly && /^[0-9a-f]{64}$/.test(key.value), 'a key the page scripts cannot read');
+  assert.equal(await page.evaluate(() => document.cookie.includes('claude_web_device')), false);
+  await page.reload();
+  await pageReady(page);
+  await openMenu(page);
+  await menuEntry(page, 'Trust this device').waitFor();
+  assert.equal(await menuEntry(page, 'Trust this device').getAttribute('aria-checked'), 'true');
+  await menuEntry(page, 'Trust this device').click();
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('no longer trusted'));
+  await context.close();
+});
+

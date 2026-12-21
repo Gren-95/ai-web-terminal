@@ -31,6 +31,7 @@ os.environ.update({
     "START_SCRIPT": "/srv/claude-web/start.sh",
     "AUDIT_LOG": os.path.join(WORK_DIR, "audit.log"),
     "STATUS_DIR": os.path.join(WORK_DIR, "status"),
+    "TRUSTED_DEVICES": os.path.join(WORK_DIR, "trusted-devices"),
 })
 os.mkdir(os.environ["STATUS_DIR"], 0o700)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
@@ -660,6 +661,69 @@ class HttpTest(unittest.TestCase):
     def test_should_not_tell_the_python_version(self):
         response, _ = self.request("GET", "/_paste/config.json", headers=SIGNED_IN)
         self.assertNotIn("Python", response.getheader("Server", ""))
+
+
+class TrustedDevices(unittest.TestCase):
+    """Trust this device: a key in an HttpOnly cookie, only its digest on the server."""
+
+    @classmethod
+    def setUpClass(cls):
+        if os.path.exists(upload_server.SOCKET_PATH):
+            os.unlink(upload_server.SOCKET_PATH)  # left by the class before
+        cls.server = upload_server.Server(upload_server.SOCKET_PATH, upload_server.Handler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        if os.path.exists(upload_server.TRUSTED_DEVICES):
+            os.unlink(upload_server.TRUSTED_DEVICES)
+
+    def call(self, method, path, body=None, headers=None):
+        connection = UnixConnection(upload_server.SOCKET_PATH)
+        connection.request(method, path, body=body, headers=headers or {})
+        response = connection.getresponse()
+        data = response.read()
+        connection.close()
+        return response, json.loads(data) if data else None
+
+    def trust(self, headers=SIGNED_IN, action="trust"):
+        return self.call("POST", "/_paste/device", json.dumps({"action": action}), dict(headers, **{"Content-Type": "application/json", "User-Agent": "Phone <script>"}))
+
+    def test_should_trust_with_a_cookie_and_keep_only_the_digest(self):
+        response, result = self.trust(dict(SIGNED_IN, **{"X-Forwarded-Proto": "https"}))
+        self.assertEqual((response.status, result["trusted"]), (200, True))
+        cookie = response.getheader("Set-Cookie")
+        self.assertRegex(cookie, r"^claude_web_device=[0-9a-f]{64}; Path=/; Max-Age=\d+; HttpOnly; SameSite=Strict; Secure$")
+        key = cookie.split(";")[0].split("=")[1]
+        with open(upload_server.TRUSTED_DEVICES) as handle:
+            text = handle.read()
+        self.assertNotIn(key, text)
+        self.assertTrue(text.startswith(upload_server.device_digest(key) + "\tPhone script\t"), text)
+        self.assertEqual(os.stat(upload_server.TRUSTED_DEVICES).st_mode & 0o777, 0o600)
+        _, state = self.call("GET", "/_paste/device.json", headers=dict(SIGNED_IN, Cookie="claude_web_device=" + key))
+        self.assertEqual(state, {"trusted": True, "count": 1})
+        _, state = self.call("GET", "/_paste/device.json", headers=dict(SIGNED_IN, Cookie="claude_web_device=" + "0" * 64))
+        self.assertFalse(state["trusted"])
+
+    def test_should_forget_this_device_only(self):
+        _, _ = self.trust()
+        response, _ = self.trust()
+        key = response.getheader("Set-Cookie").split(";")[0].split("=")[1]
+        response, result = self.trust(dict(SIGNED_IN, Cookie="claude_web_device=" + key), action="forget")
+        self.assertEqual((result["trusted"], result["count"]), (False, 1))
+        self.assertIn("Max-Age=0", response.getheader("Set-Cookie"))
+
+    def test_should_refuse_without_login_from_elsewhere_or_with_a_bad_action(self):
+        self.assertEqual(self.trust({"Origin": ORIGIN})[0].status, 401)
+        self.assertEqual(self.trust({"Remote-User": "tester", "Origin": "https://evil.example"})[0].status, 403)
+        self.assertEqual(self.trust(action="trust_all")[0].status, 400)
+        self.assertEqual(self.call("GET", "/_paste/device.json")[0].status, 401)
+        self.assertFalse(os.path.exists(upload_server.TRUSTED_DEVICES))
 
 
 if __name__ == "__main__":

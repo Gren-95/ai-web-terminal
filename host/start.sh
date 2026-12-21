@@ -14,12 +14,29 @@
 # This script inherits the container's environment through nsenter. Keep the login name
 # the auth proxy passed to ttyd, then drop the container's settings, so they do not end
 # up in the tmux session and in every shell and program started there.
-# The proxy may add the visitor's address and port: "name|address|port".
+# The proxy may add the visitor's address and port, and the browser's trusted-device key (see
+# TRUSTED_DEVICES): "name|address|port" or "name|address|port|key".
 WEB_USER="${TTYD_USER:-unknown}"
 # ttyd sets TTYD_USER for every browser tab. Only the upload server, which never sets it, may
 # list, end or rename sessions: from a tab, ?arg=--kill in a link would end a session.
 VIA_TTYD=${TTYD_USER+yes}
-WEB_ADDRESS= WEB_PORT=
+WEB_ADDRESS= WEB_PORT= WEB_DEVICE=
+# The key is 64 hex digits, or empty when the browser has none.
+case "$WEB_USER" in
+	*"|"*"|"*"|"*)
+		LAST_FIELD=${WEB_USER##*|}
+		case "$LAST_FIELD" in
+			"") WEB_USER=${WEB_USER%|*} ;;
+			*[!0-9a-f]*) ;;
+			*)
+				if [ "${#LAST_FIELD}" -eq 64 ]; then
+					WEB_DEVICE=$LAST_FIELD
+					WEB_USER=${WEB_USER%|*}
+				fi
+				;;
+		esac
+		;;
+esac
 case "$WEB_USER" in
 	*"|"*"|"*)
 		WEB_PORT=$(printf '%s' "${WEB_USER##*|}" | tr -cd '0-9' | cut -c1-5)
@@ -30,7 +47,15 @@ case "$WEB_USER" in
 esac
 unset TTYD_USER UPLOAD_DIR UPLOAD_ROOTS DOWNLOAD_ROOTS ALLOWED_ORIGIN AUTH_HEADER \
 	AUDIT_LOG STATUS_DIR START_SCRIPT IDLE_MINUTES KEEP_DAYS MAX_ZIP_MB \
-	PASTE_SOCKET TTYD_SOCKET
+	PASTE_SOCKET TTYD_SOCKET TRUSTED_DEVICES LAST_FIELD
+
+# Whether the browser is one marked as trusted in the menu: the SHA-256 of its key is a line
+# of TRUSTED_DEVICES (written by the upload server). Only the digest is kept there.
+is_trusted() {
+	[ -n "$WEB_DEVICE" ] && [ -n "$TRUSTED_DEVICES" ] && [ -f "$TRUSTED_DEVICES" ] || return 1
+	DEVICE_DIGEST=$(printf '%s' "$WEB_DEVICE" | sha256sum | cut -c1-64)
+	grep -q "^$DEVICE_DIGEST	" "$TRUSTED_DEVICES"
+}
 
 WORKDIR=/root
 SESSION=claude-web
@@ -133,14 +158,19 @@ if ! tmux has-session -t "=$SESSION" 2>/dev/null; then
 	tmux set-option -t "=$SESSION:" mouse on
 	tmux set-option -t "=$SESSION:" history-limit 50000
 fi
+TRUSTED=false
+if is_trusted; then
+	TRUSTED=true
+fi
 if [ -n "$AUDIT_LOG" ]; then
 	# Same file and line format as the upload server. The login name comes from a
 	# request header, so only harmless characters are kept.
 	AUDIT_USER=$(printf '%s' "$WEB_USER" | tr -cd 'A-Za-z0-9._@-' | cut -c1-100)
-	( umask 077; printf '{"time": "%s", "user": "%s", "action": "attach", "session": "%s", "address": "%s"}\n' \
-		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AUDIT_USER" "$NAME" "$WEB_ADDRESS" >> "$AUDIT_LOG" )
+	( umask 077; printf '{"time": "%s", "user": "%s", "action": "attach", "session": "%s", "address": "%s", "trusted": %s}\n' \
+		"$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$AUDIT_USER" "$NAME" "$WEB_ADDRESS" "$TRUSTED" >> "$AUDIT_LOG" )
 fi
-if [ -n "$ON_ATTACH" ]; then
+# A trusted device attaches without the message; every other one sends it.
+if [ -n "$ON_ATTACH" ] && [ "$TRUSTED" = false ]; then
 	( CLAUDE_WEB_USER="$WEB_USER" CLAUDE_WEB_SESSION="$SESSION" \
 		CLAUDE_WEB_ADDRESS="$WEB_ADDRESS" CLAUDE_WEB_PORT="$WEB_PORT" \
 		sh -c "$ON_ATTACH" >/dev/null 2>&1 & )

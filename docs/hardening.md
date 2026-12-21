@@ -55,7 +55,26 @@ header_up Remote-User "{http.request.header.Remote-User}|{client_ip}|{remote_por
 ```
 
 `ON_ATTACH` then gets `CLAUDE_WEB_ADDRESS` and `CLAUDE_WEB_PORT`, and the audit log the
-address. Only characters of an address and a port are kept, and a plain name still works. A
+address.
+
+#### Trusted devices
+
+So your own phone and computer do not send the message every time, set `TRUSTED_DEVICES` to a
+file path in two places, the container environment and `host/start.conf`, as with the audit log
+(the directory mounted at the same path). The menu then offers **Trust this device** in its
+settings. It gives the browser a random key in a cookie that page scripts cannot read
+(`HttpOnly`, `SameSite=Strict`), and writes only the key's SHA-256 to the file. Let the proxy pass
+the cookie as a fourth field of the login header:
+
+```
+header_up Remote-User "{http.request.header.Remote-User}|{client_ip}|{remote_port}|{http.request.cookie.claude_web_device}"
+```
+
+`host/start.sh` then skips `ON_ATTACH` when the key's digest is in the file; the audit log still
+records the attach, with `"trusted": true`. Every other browser still sends the message, and so
+does the attach before a device is trusted: someone with your password cannot trust their own
+browser without you hearing of it. Switching it off in the menu forgets the device; removing
+its line from the file does the same from the server. A key stays in its browser for 400 days. Only characters of an address and a port are kept, and a plain name still works. A
 visitor behind NAT, a VPN or Docker's network shows up as the gateway; the port helps to find the
 real address in the gateway's connection table.
 
