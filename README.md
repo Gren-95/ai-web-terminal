@@ -4,7 +4,7 @@
 
 <h1 align="center">claude-web-terminal</h1>
 
-<p align="center">Use Claude Code on your server from a browser, without SSH.</p>
+<p align="center">Claude Code on your own server, in a browser tab. On a laptop or a phone, without SSH.</p>
 
 <p align="center">
   <a href="https://github.com/Gren-95/claude-web-terminal/actions/workflows/ci.yml"><img src="https://github.com/Gren-95/claude-web-terminal/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
@@ -15,75 +15,108 @@
   <a href="https://paypal.me/gren9559"><img src="https://img.shields.io/badge/donate-PayPal-blue" alt="Donate with PayPal"></a>
 </p>
 
-![The terminal page in a desktop browser, with the tool bar above the terminal](docs/screenshot-desktop.png)
+![The terminal in a desktop browser: the tool bar with Menu, Keys, a text size slider, context and usage meters and File, above the terminal](docs/screenshot-desktop.png)
 
-A small Docker container serves a terminal page ([ttyd](https://github.com/tsl0922/ttyd)).
-Each browser tab attaches to a tmux session on the **host**, running `claude` as root.
-Close the tab and the session keeps going. Open it again, on any device, and you are back
-where you left off.
+A small Docker container serves a terminal page. Each tab attaches to a tmux session on the
+**host** that runs `claude`. Close the tab and Claude keeps working; open the page again, on any
+device, and you are back where you left off.
+
+> [!CAUTION]
+> **The page is a root shell on your server.** Anyone who can open it owns the machine.
+> It has no TCP port on purpose: put it behind a reverse proxy that requires a login
+> (Authelia, Authentik or similar), limit it to your own account, and use a second factor.
+> See [Hardening](docs/hardening.md).
+
+## What it does
+
+**Wherever you are**
+
+- Sessions outlive the tab, the container and the network: tmux runs on the host in its own
+  systemd scope, and the page reconnects by itself after a restart, a network change or a
+  phone waking up.
+- Each device keeps to its own session. A device that opens the page while another one is
+  using the default session gets a session of its own instead of sharing a screen. Named
+  sessions (`/?arg=name`) can have their own working directory; the menu lists, opens, renames
+  and ends them.
+- Installable as an app (PWA), full screen on a phone's home screen.
+
+**On a phone**
+
+- A row of keys phone keyboards lack: Esc, Shift+Tab, arrows, Enter, Ctrl+C, Tab, and sticky
+  Ctrl and Alt.
+- Small text by default (about 80 columns), a text size slider in the tool bar, and an optional
+  swipe for arrow keys.
+- The page stays above the on-screen keyboard.
+
+**With Claude Code**
+
+- Paste an image with Ctrl+V and Claude gets it as `[Image #1]`. Drop or pick any file and its
+  path is typed into the prompt.
+- Context window and usage limit meters in the tool bar, from Claude Code's status line. Usage
+  limits are the account's, so the newest numbers any Claude Code on the host saw are shown.
+- A notification when Claude finishes or needs you, in the browser or as a push message.
+- Selecting copies: drag (tmux takes it) or Shift+drag (the browser's own selection), and the
+  text is on the clipboard when you let go.
+
+**The menu** is a panel beside the terminal (below it on a phone), and the terminal makes room
+for it: tmux gets the new size, and you can keep typing with it open.
+
+| Menu tab | What is in it |
+|---|---|
+| Settings | Theme (as the browser is set, light or dark), font, tool bar below the terminal, swipe keys, bell notifications, meters, screen wake lock |
+| Sessions | The running sessions; below them, the devices allowed to attach without an attach notification |
+| Files | A file browser to download files or whole folders as zip and upload into folders you allow; below it, the screen as plain text to copy |
+| About | Version, signed-in user, links |
 
 | Menu | Phone |
 |---|---|
-| ![Menu panel beside the terminal, with tabs for settings, sessions, files and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+| ![The menu panel beside the terminal, open on Settings](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone: the tool bar and the row of keys above the terminal"> |
 
-The screenshots show a plain shell in a test container. On a real install the terminal
-runs Claude Code.
+The screenshots show a plain shell in a test container; on a real install the terminal runs
+Claude Code.
 
-## Warning
+## How it works
 
-> [!CAUTION]
-> This page is a root shell on your server. Anyone who can open it owns the machine.
->
-> - Never publish a TCP port for it. The container has no network on purpose.
-> - Put it behind a reverse proxy that requires a login (Authelia, Authentik, or similar),
->   and limit it to your own account.
-> - Use a second factor. See [Hardening](docs/hardening.md).
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS + login| P[Reverse proxy]
+  P -->|unix socket| T[ttyd]
+  P -->|unix socket| U[upload_server.py]
+  T -->|nsenter| S[host/start.sh]
+  S --> X[tmux on the host]
+  X --> C[claude]
+  U --> F[uploads, file browser, session list, meters]
+```
 
-## Features
-
-- Persistent tmux session in its own systemd scope. It survives container restarts.
-- No TCP port. ttyd and the upload endpoint listen on unix sockets that only the reverse
-  proxy can read.
-- Several sessions: `/?arg=name` opens its own tmux session, each with its own working
-  directory if you set one. The menu lists and creates them. Each device keeps to its own: a
-  new device takes a session of its own while another device is using the default one.
-- Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
-- Upload any file by drag and drop or with the File button. The saved path is typed into
-  the prompt.
-- Tool bar with a Keys button that opens Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter
-  buttons for phones, and a tabbed Menu for everything else: a panel beside the terminal (below
-  it on phones) that the terminal makes room for, so tmux gets the new size and stays usable.
-- Text size (a slider in the tool bar), font, a light, dark or as-the-browser theme and an optional screen wake lock, remembered per
-  browser.
-- Notification when Claude finishes or needs input, in the browser or as a push message.
-- Reconnects by itself after a container restart, a network change or phone sleep.
-- Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
-- File browser to download files or whole folders (zip) and upload into folders, in directories
-  you allow.
-- Context window and usage limit meters in the tool bar, fed by Claude Code's status line. The
-  usage limits are the account's, so the newest numbers any Claude Code on the host saw are shown.
-- Optional audit log of attaches, uploads, downloads and refused requests.
-- ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
-  upload endpoint also checks the `Origin` header.
+- **No TCP port.** ttyd and the upload endpoint listen on unix sockets that only the reverse
+  proxy can reach. The container has no network at all.
+- **The proxy decides who gets in.** ttyd refuses requests without the `Remote-User` header the
+  proxy sets after login, and the upload endpoint also checks the `Origin` header.
+- **Every attach can be announced** (an `ON_ATTACH` command, such as a chat message), except from
+  devices you allow. An optional audit log records attaches, uploads, downloads and refusals.
 
 ## Quick start
 
+You need a Linux host with Docker, systemd and tmux, Claude Code installed and signed in for
+root, and a reverse proxy with forward auth that sets a `Remote-User` header.
+
 1. Clone this repository on the host, for example to `/srv/claude-web`.
 2. Copy `host/start.conf.example` to `host/start.conf` and set the working directory.
-3. Build the image: `docker build -t claude-web:latest .`
-4. Start the container from `compose.example.yaml`, with your own paths.
-5. Add a route in your reverse proxy, behind a login.
+3. Create the uploads directory: `mkdir -m 700 uploads`.
+4. Build the image: `docker build -t claude-web:latest .`
+5. Start the container from `compose.example.yaml`, with your own paths.
+6. Add a route in your reverse proxy, behind a login.
 
-Full steps, with Caddy, Authelia and nginx examples: [docs/setup.md](docs/setup.md).
+Full steps, with Caddy, Authelia and nginx examples, are in [Setup](docs/setup.md).
 
 ## Documentation
 
 | Page | What is in it |
 |---|---|
-| [Setup](docs/setup.md) | Requirements, install steps, reverse proxy and login system examples |
-| [Hardening](docs/hardening.md) | Checklist, second factor, session lifetime, attach notification |
-| [Usage](docs/usage.md) | Sessions, phones, uploads, downloads, notifications |
-| [Operations and development](docs/operations.md) | How it works, health check, updating, tests |
+| [Setup](docs/setup.md) | Requirements, install steps, reverse proxy and login examples |
+| [Hardening](docs/hardening.md) | Checklist, second factor, session lifetime, attach notification, allowed devices |
+| [Usage](docs/usage.md) | Sessions, phones, meters, copying, uploads, downloads, notifications |
+| [Operations and development](docs/operations.md) | The parts and how they fit, health check, updating, tests |
 | [Security policy](.github/SECURITY.md) | How to report a vulnerability |
 
 ## Support
@@ -93,5 +126,3 @@ If this saves you time, you can [donate with PayPal](https://paypal.me/gren9559)
 ## Licence
 
 GPL-3.0. See [LICENSE](LICENSE).
-
-Security reports: see [SECURITY.md](.github/SECURITY.md).
