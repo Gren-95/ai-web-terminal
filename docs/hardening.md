@@ -46,6 +46,19 @@ a browser tab attaches, with the login name in `CLAUDE_WEB_USER`. A message you 
 cause means someone else is in your terminal. `host/start.conf.example` has ntfy and Telegram
 examples.
 
+To also say where the visitor came from, let the proxy put the address and port after the name
+in the one header ttyd passes on, `name|address|port`, for ttyd only (not for the upload
+server). With Caddy, in the `reverse_proxy` to ttyd:
+
+```
+header_up Remote-User "{http.request.header.Remote-User}|{client_ip}|{remote_port}"
+```
+
+`ON_ATTACH` then gets `CLAUDE_WEB_ADDRESS` and `CLAUDE_WEB_PORT`, and the audit log the
+address. Only characters of an address and a port are kept, and a plain name still works. A
+visitor behind NAT, a VPN or Docker's network shows up as the gateway; the port helps to find the
+real address in the gateway's connection table.
+
 ### Audit log
 
 Set `AUDIT_LOG` to a file path in two places: the container environment and
