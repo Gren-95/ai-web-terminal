@@ -3,11 +3,14 @@
 (function () {
   'use strict';
 
-  var FONT_SETTING = 'claude-web-font-size';
+  // Phones keep a size of their own: small by default (PHONE_FONT, about 90 columns on most),
+  // under a new name since that default was halved, so a size chosen before does not hold.
+  var IS_PHONE = window.matchMedia('(max-width: 480px)').matches;
+  var FONT_SETTING = IS_PHONE ? 'claude-web-font-size-phone' : 'claude-web-font-size';
   var WAKE_SETTING = 'claude-web-wake-lock';
-  var MIN_FONT = 8;
+  var MIN_FONT = 6;
   var MAX_FONT = 32;
-  var PHONE_FONT = 13;
+  var PHONE_FONT = 7;
   var menu = window.claudeWeb.menu;
   var bar = window.claudeWeb.bar;
   var wakeLock = null;
@@ -28,9 +31,8 @@
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
       setFontSize(term, saved);
-    } else if (window.matchMedia('(max-width: 480px)').matches && term.options.fontSize > PHONE_FONT) {
-      // A phone, until a size is chosen: small enough for about 50 columns, which most
-      // program output needs, without saving it as a choice.
+    } else if (IS_PHONE && term.options.fontSize > PHONE_FONT) {
+      // A phone, until a size is chosen, without saving it as a choice.
       term.options.fontSize = PHONE_FONT;
       term.fit();
     }
