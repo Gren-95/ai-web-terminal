@@ -12,6 +12,15 @@
     brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01',
     brightBlue: '#0969da', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f'
   };
+  // Dark, in the colours of the page around it, so terminal, bar and menu look like one thing.
+  var DARK = {
+    background: '#15171c', foreground: '#e3e5ea', cursor: '#e3e5ea', cursorAccent: '#15171c',
+    selectionBackground: '#3a4a66',
+    black: '#2b2f38', red: '#f07178', green: '#a5d6a7', yellow: '#f5d58a',
+    blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#c8ccd4',
+    brightBlack: '#6b7280', brightRed: '#ff8f95', brightGreen: '#c3e88d', brightYellow: '#ffe3a3',
+    brightBlue: '#a3c2ff', brightMagenta: '#ddb3ff', brightCyan: '#b2ecff', brightWhite: '#ffffff'
+  };
   // The first entry keeps whatever ttyd was started with.
   var FONTS = [
     { value: '', label: 'Default' },
@@ -50,7 +59,7 @@
   });
 
   window.claudeWeb.whenTerminalReady(function (term) {
-    darkTheme = term.options.theme || {};
+    darkTheme = DARK;
     defaultFont = term.options.fontFamily;
     applyTheme(isLight);
     if (font) {

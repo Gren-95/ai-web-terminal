@@ -4,22 +4,23 @@
 /* Colours of the page around the terminal. The terminal's own colours are set in
    theme.js. */
 body {
-  --cw-page: #000;
-  --cw-bar: #111;
-  --cw-surface: #1a1a1a;
-  --cw-tile: #262626;
-  --cw-control: #222;
-  --cw-hover: #333;
-  --cw-line: #333;
-  --cw-border: #666;
-  --cw-text: #eee;
-  --cw-muted: #bbb;
+  --cw-page: #15171c;
+  --cw-bar: #1c1f26;
+  --cw-surface: #1c1f26;
+  --cw-tile: #252933;
+  --cw-control: #252933;
+  --cw-hover: #2e3340;
+  --cw-line: #2e3340;
+  --cw-border: #4a5160;
+  --cw-text: #e3e5ea;
+  --cw-muted: #a3a9b6;
   --cw-link: #8ab4f8;
-  --cw-focus: #fff;
-  --cw-on: #1f4a7a;
-  --cw-on-edge: #8ab4f8;
+  --cw-focus: #e3e5ea;
+  --cw-on: #26344d;
+  --cw-on-edge: #82aaff;
   --cw-on-text: #fff;
-  --cw-field: #111;
+  --cw-field: #15171c;
+  --cw-switch: #4a5160;
 }
 
 body.cw-light {
@@ -39,6 +40,7 @@ body.cw-light {
   --cw-on-edge: #0550ae;
   --cw-on-text: #1f2328;
   --cw-field: #fff;
+  --cw-switch: #c4c9d1;
 }
 
 html, body {
@@ -416,7 +418,33 @@ dialog.cw-dialog::backdrop {
   flex: 1 1 auto;
 }
 
-/* The on/off word stays for screen readers; sighted users see the highlighted entry. */
+/* The terminal keeps a margin from the edges; the fit addon counts this padding. */
+#terminal-container .xterm {
+  padding: 8px 4px 4px 12px;
+}
+
+/* The on/off word stays for screen readers; sighted users see the highlighted entry, and in a
+   list a switch at its end. */
+@media not ((pointer: coarse) or (max-width: 480px)) {
+  .cw-dialog .cw-menu-item[role="switch"]::after {
+    content: "";
+    flex: none;
+    width: 34px;
+    height: 20px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 10px 50%, var(--cw-text) 6px, transparent 6.5px) var(--cw-switch);
+    transition: background-position .15s;
+  }
+  .cw-dialog .cw-menu-item[role="switch"][aria-checked="true"]::after {
+    background: radial-gradient(circle at 24px 50%, #fff 6px, transparent 6.5px) var(--cw-on-edge);
+  }
+  .cw-dialog .cw-menu-item[aria-checked="true"] {
+    background: none;
+    box-shadow: none;
+    color: var(--cw-text);
+  }
+}
+
 .cw-menu-state {
   position: absolute;
   width: 1px;
