@@ -65,8 +65,9 @@
     showSize(term);
   });
 
-  menu.addToggle('Tool bar above the terminal', 'up', bar.isOnTop(), function (isOn) {
-    bar.setOnTop(isOn);
+  // The bar is above the terminal unless this is on.
+  menu.addToggle('Tool bar below the terminal', 'down', !bar.isOnTop(), function (isOn) {
+    bar.setOnTop(!isOn);
   });
 
   if (!('wakeLock' in navigator)) {
