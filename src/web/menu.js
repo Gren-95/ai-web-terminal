@@ -1,6 +1,8 @@
-// Menu button and its dialog. The dialog has tabs: Settings holds the switches and
+// Menu button and its panel. The panel has tabs: Settings holds the switches and
 // choices other scripts register, and scripts with more to show (sessions, files, copy,
 // about) add a tab of their own with claudeWeb.menu.addTab.
+// The panel sits beside the terminal (below it on phones) instead of over it: the terminal
+// makes room, so tmux and Claude Code get the new size and stay in view and usable.
 (function () {
   'use strict';
 
@@ -37,12 +39,40 @@
   dialog.appendChild(head);
   dialog.appendChild(tabList);
   dialog.appendChild(panels);
+  // The terminal is measured again for its new room; ttyd tells tmux the new size.
+  function refit() {
+    window.requestAnimationFrame(function () {
+      if (window.term && window.term.fit) {
+        window.term.fit();
+      }
+    });
+  }
+
   dialog.addEventListener('close', function () {
+    document.body.classList.remove('cw-panel');
+    refit();
     if (window.term) {
       window.term.focus();
     }
   });
+  // Not a modal dialog any more, so Esc is handled here: while the panel has the focus. In the
+  // terminal Esc still goes to the program.
+  dialog.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dialog.close();
+    }
+  });
   document.body.appendChild(dialog);
+
+  function openPanel() {
+    showTab('settings');
+    document.body.classList.add('cw-panel');
+    dialog.show();
+    refit();
+    // Focus the panel itself, so no entry starts with a focus ring.
+    dialog.focus();
+  }
 
   function showTab(id) {
     tabs.forEach(function (tab) {
@@ -176,12 +206,18 @@
     list.appendChild(row);
   }
 
-  window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
-    showTab('settings');
-    dialog.showModal();
-    // Focus the dialog itself, so no entry starts with a focus ring.
-    dialog.focus();
+  var menuButton = window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
+    if (dialog.open) {
+      dialog.close();
+    } else {
+      openPanel();
+    }
   }, 'menu', 'start');
+  menuButton.setAttribute('aria-controls', 'cw-menu');
+  menuButton.setAttribute('aria-expanded', 'false');
+  new MutationObserver(function () {
+    menuButton.setAttribute('aria-expanded', String(dialog.open));
+  }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
 
   window.claudeWeb.menu = {
     addTab: addTab,

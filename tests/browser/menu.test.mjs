@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, pageReady, typeLine } from './helpers.mjs';
+import { closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, pageReady, screenText, typeLine } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -164,20 +164,26 @@ test('should offer the menu sections as tabs, with arrow keys moving between the
   await context.close();
 });
 
-test('should open the menu at the top centre on desktop without focusing an entry', async () => {
+test('should open the menu as a full-height panel at the right on desktop, without focusing an entry, and close it with Esc', async () => {
   const { page, context } = await openPage(browser);
   await openMenu(page);
   const box = await page.evaluate(() => {
     const rect = document.getElementById('cw-menu').getBoundingClientRect();
-    return { top: rect.top, left: rect.left, right: window.innerWidth - rect.right, focused: document.activeElement.id };
+    const tabs = [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.getBoundingClientRect().right);
+    return { top: rect.top, right: window.innerWidth - rect.right, height: rect.height, viewport: window.innerHeight,
+      focused: document.activeElement.id, tabsFit: tabs.every((right) => right <= window.innerWidth) };
   });
-  assert.equal(box.top, 16);
-  assert.ok(Math.abs(box.left - box.right) <= 1, JSON.stringify(box));
+  assert.deepEqual([box.top, box.right, box.height], [0, 0, box.viewport], JSON.stringify(box));
   assert.equal(box.focused, 'cw-menu');
+  assert.ok(box.tabsFit, 'every tab in view');
+  assert.equal(await page.getAttribute('#cw-bar button[aria-label="Open the menu"]', 'aria-expanded'), 'true');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('cw-menu').open);
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea');
   await context.close();
 });
 
-test('should fill the screen on a phone and scroll long content inside the tab', async () => {
+test('should come up from the bottom on a phone and scroll long content inside the tab', async () => {
   const { page, context } = await openPage(browser, { phone: true });
   await page.setViewportSize({ width: 360, height: 420 });
   await openMenu(page);
@@ -186,7 +192,9 @@ test('should fill the screen on a phone and scroll long content inside the tab',
     const close = document.querySelector('.cw-menu-close').getBoundingClientRect();
     return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, viewport: [window.innerWidth, window.innerHeight], closeTop: close.top, focused: document.activeElement.id };
   });
-  assert.deepEqual([box.left, box.top, box.width, box.height], [0, 0, ...box.viewport], JSON.stringify(box));
+  // The lower part of the screen, all of its width; the terminal keeps the upper part.
+  assert.deepEqual([box.left, box.width, Math.round(box.top + box.height)], [0, box.viewport[0], box.viewport[1]], JSON.stringify(box));
+  assert.ok(box.top > box.viewport[1] * 0.3 && box.top < box.viewport[1] * 0.5, JSON.stringify(box));
   assert.ok(box.closeTop >= 0);
   assert.equal(box.focused, 'cw-menu');
   const tabs = await page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.getBoundingClientRect().right));
@@ -278,4 +286,36 @@ test('should start phones at the small phone text size, whatever size was chosen
   assert.equal(await page.evaluate(() => window.term.options.fontSize), 8);
   assert.ok(await page.evaluate(() => window.term.cols) >= 75, 'about 80 columns on a phone');
   await context.close();
+});
+
+test('should open the menu as a panel beside the terminal, which makes room for it and stays usable', async () => {
+  for (const phone of [false, true]) {
+    const { page, context } = await openPage(browser, { phone });
+    const size = () => page.evaluate(() => ({ cols: window.term.cols, rows: window.term.rows }));
+    const before = await size();
+    await openMenu(page);
+    await page.waitForFunction((b) => window.term.cols !== b.cols || window.term.rows !== b.rows, before);
+    const open = await size();
+    if (phone) {
+      assert.ok(open.rows < before.rows && open.cols === before.cols, JSON.stringify([before, open]));
+    } else {
+      assert.ok(open.cols < before.cols && open.rows === before.rows, JSON.stringify([before, open]));
+    }
+    const overlap = await page.evaluate(() => {
+      const panel = document.getElementById('cw-menu').getBoundingClientRect();
+      const terminal = document.getElementById('terminal-container').getBoundingClientRect();
+      return terminal.right > panel.left + 1 && terminal.bottom > panel.top + 1;
+    });
+    assert.equal(overlap, false, 'the panel does not cover the terminal');
+    // The terminal still takes typing with the panel open.
+    await page.locator('.xterm-helper-textarea').focus();
+    await typeLine(page, 'echo panel-$((20+1))');
+    assert.match(await screenText(page), /panel-21/);
+    await page.click('#cw-bar button[aria-label="Open the menu"]');
+    await page.waitForFunction(() => !document.getElementById('cw-menu').open);
+    // Its room back: wider again on a desktop, taller again on a phone.
+    await page.waitForFunction(([o, isPhone]) => (isPhone ? window.term.rows > o.rows : window.term.cols > o.cols), [open, phone]);
+    if (process.env.OUT) { await openMenu(page); await page.screenshot({ path: `${process.env.OUT}/cw-panel-${phone ? 'phone' : 'desk'}.png` }); }
+    await context.close();
+  }
 });

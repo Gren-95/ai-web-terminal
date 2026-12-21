@@ -24,7 +24,7 @@ where you left off.
 
 | Menu | Phone |
 |---|---|
-| ![Menu dialog with tabs for settings, sessions, files, copy and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+| ![Menu panel beside the terminal, with tabs for settings, sessions, files, copy, devices and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
 
 The screenshots show a plain shell in a test container. On a real install the terminal
 runs Claude Code.
@@ -51,7 +51,8 @@ runs Claude Code.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
 - Tool bar with a Keys button that opens Esc, Tab, Shift+Tab, Ctrl, Alt, arrow and Enter
-  buttons for phones, and a tabbed Menu for everything else, full screen on phones.
+  buttons for phones, and a tabbed Menu for everything else: a panel beside the terminal (below
+  it on phones) that the terminal makes room for, so tmux gets the new size and stays usable.
 - Text size, font, light or dark theme and an optional screen wake lock, remembered per
   browser.
 - Notification when Claude finishes or needs input, in the browser or as a push message.
