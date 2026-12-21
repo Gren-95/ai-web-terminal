@@ -105,6 +105,8 @@ test('should switch to the light theme and another font, and remember both', asy
     bar: getComputedStyle(document.getElementById('cw-bar')).backgroundColor
   }));
   await page.emulateMedia({ colorScheme: 'dark' });
+  // The page follows the device's setting a moment after it changes.
+  await page.waitForFunction(() => !document.body.classList.contains('cw-light'));
   const dark = await look();
   assert.equal(dark.isLight, false);
   await openMenu(page);
@@ -133,7 +135,8 @@ test('should switch to the light theme and another font, and remember both', asy
   await theme('Dark').click();
   assert.equal((await look()).background, dark.background);
   await page.emulateMedia({ colorScheme: 'light' });
-  assert.equal((await look()).isLight, false);
+  await page.waitForTimeout(300);
+  assert.equal((await look()).isLight, false, 'Dark holds whatever the device says');
   // The arrow keys move the choice too.
   await theme('Dark').focus();
   await page.keyboard.press('ArrowLeft');
