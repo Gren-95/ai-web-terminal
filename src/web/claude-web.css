@@ -643,6 +643,21 @@ dialog.cw-dialog:focus {
   margin-right: 6px;
 }
 
+/* A section added to another tab (Devices under Sessions, Copy text under Files). */
+.cw-tab-section {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cw-line);
+}
+
+.cw-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
 /* ---- Sessions tab ----------------------------------------------------------------- */
 
 #cw-sessions ul,
