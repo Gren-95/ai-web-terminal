@@ -10,11 +10,13 @@ after(async () => { await browser.close(); });
 // what is written, as the real one would on the HTTPS page.
 async function clipboardPage() {
   const opened = await openPage(browser);
+  // The text is kept on the page, where a wait can see it at once (a wait whose check returns a
+  // promise counts it as true straight away).
   await opened.page.evaluate(() => {
-    let kept = '';
+    window.copied = '';
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      writeText: (text) => { kept = text; return Promise.resolve(); },
-      readText: () => Promise.resolve(kept),
+      writeText: (text) => { window.copied = text; return Promise.resolve(); },
+      readText: () => Promise.resolve(window.copied),
     } });
   });
   return opened;
@@ -27,7 +29,7 @@ test('should copy what tmux copies (OSC 52) to the clipboard, without the menu',
   await page.evaluate(() => navigator.clipboard.writeText('before'));
   // What tmux sends when a drag or double-click copies in its copy mode.
   await typeLine(page, "printf '\\033]52;c;%s\\007' $(printf 'copied from tmux' | base64)");
-  await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === 'copied from tmux'));
+  await page.waitForFunction(() => window.copied === 'copied from tmux');
   assert.equal(await clipboard(page), 'copied from tmux');
   assert.match(await page.locator('[role=status]').innerText(), /Copied/);
   await context.close();
@@ -56,7 +58,7 @@ test('should copy a selection of the terminal when the mouse button is let go', 
     }
     window.term.element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
-  await page.waitForFunction(() => navigator.clipboard.readText().then((t) => t === 'select-me-please'));
+  await page.waitForFunction(() => window.copied === 'select-me-please');
   assert.equal(await clipboard(page), 'select-me-please');
   await context.close();
 });
