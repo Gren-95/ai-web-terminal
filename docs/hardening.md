@@ -57,24 +57,16 @@ header_up Remote-User "{http.request.header.Remote-User}|{client_ip}|{remote_por
 `ON_ATTACH` then gets `CLAUDE_WEB_ADDRESS` and `CLAUDE_WEB_PORT`, and the audit log the
 address.
 
+**Keep the whole value under 30 characters.** ttyd 1.7.7 copies the login header into a 30-byte
+buffer and refuses the connection when it does not fit: `alice|192.168.1.20|51234` (24) works,
+but a long login name or an IPv6 address may not. Then leave out the port, or the address.
+
 #### Trusted devices
 
-So your own phone and computer do not send the message every time, set `TRUSTED_DEVICES` to a
-file path in two places, the container environment and `host/start.conf`, as with the audit log
-(the directory mounted at the same path). The menu then offers **Trust this device** in its
-settings. It gives the browser a random key in a cookie that page scripts cannot read
-(`HttpOnly`, `SameSite=Strict`), and writes only the key's SHA-256 to the file. Let the proxy pass
-the cookie as a fourth field of the login header:
-
-```
-header_up Remote-User "{http.request.header.Remote-User}|{client_ip}|{remote_port}|{http.request.cookie.claude_web_device}"
-```
-
-`host/start.sh` then skips `ON_ATTACH` when the key's digest is in the file; the audit log still
-records the attach, with `"trusted": true`. Every other browser still sends the message, and so
-does the attach before a device is trusted: someone with your password cannot trust their own
-browser without you hearing of it. Switching it off in the menu forgets the device; removing
-its line from the file does the same from the server. A key stays in its browser for 400 days. Only characters of an address and a port are kept, and a plain name still works. A
+Not usable yet. Passing the browser's key as a fourth field of the login header does not work:
+ttyd 1.7.7 keeps that header in a 30-byte buffer (`char user[30]` in its `server.h`) and refuses
+the connection when the value does not fit, so a 64-character key can never get through. Leave
+`TRUSTED_DEVICES` unset until the key travels another way. Only characters of an address and a port are kept, and a plain name still works. A
 visitor behind NAT, a VPN or Docker's network shows up as the gateway; the port helps to find the
 real address in the gateway's connection table.
 
