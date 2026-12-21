@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { FILES_DIR, notice, openBrowser, openPage, openTab } from './helpers.mjs';
+import { FILES_DIR, notice, openBrowser, openPage, openTab, waitForScreen } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -54,13 +54,8 @@ test('should upload a picked file and type its path into the terminal', async ()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#cw-bar button[aria-label^="Upload a file"]')]);
   await chooser.setFiles({ name: 'my notes (1).txt', mimeType: 'text/plain', buffer: Buffer.from('hello upload') });
   await page.waitForFunction(() => /File added/.test(document.querySelector('[role=status]')?.textContent || ''));
-  const line = await page.evaluate(() => {
-    const buffer = window.term.buffer.active;
-    let text = '';
-    for (let row = 0; row < buffer.length; row += 1) text += buffer.getLine(row).translateToString(true);
-    return text;
-  });
-  assert.match(line, /paste-\d{8}-\d{6}-[0-9a-f]{8}-my_notes_1_\.txt/);
+  // The path is typed after the notice; wait until all of it is on the screen, not only its start.
+  await waitForScreen(page, /paste-\d{8}-\d{6}-[0-9a-f]{8}-my_notes_1_\.txt/);
   await context.close();
 });
 
