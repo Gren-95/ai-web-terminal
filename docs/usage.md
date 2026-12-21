@@ -84,8 +84,9 @@ If text is selected in the terminal, that selection is shown instead.
 - Swipe sideways for arrow keys can be turned on in the menu.
 - Tool bar above the terminal, in the menu settings, moves the bar to the top.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
-- The Menu button opens a full-screen menu with tabs: Settings, Sessions, Files, Copy and
-  About. Settings holds: text size, font, light theme, tool bar position, keep the screen on (where the browser allows it) and notifications.
+- The Menu button opens the menu as a panel over the lower part of the screen, with tabs:
+  Settings, Sessions, Files, Copy, Devices and About. The terminal keeps the upper part, resized
+  to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: text size, font, light theme, tool bar position, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 

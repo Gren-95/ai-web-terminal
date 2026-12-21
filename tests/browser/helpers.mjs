@@ -100,9 +100,14 @@ export async function typeLine(page, text, { returns = true } = {}) {
   }, { prompt: PROMPT, before: linesBefore });
 }
 
+// The Menu button opens and closes the panel: pressed only when it is closed.
 export async function openMenu(page) {
-  await page.click('button[aria-label="Open the menu"]');
+  if (!(await page.evaluate(() => document.getElementById('cw-menu')?.open))) {
+    await page.click('button[aria-label="Open the menu"]');
+  }
   await page.waitForSelector('#cw-menu[open]');
+  // Once it has slid into place.
+  await page.waitForFunction(() => document.getElementById('cw-menu').getAnimations().length === 0);
 }
 
 // Opens the menu on one of its tabs: Settings, Sessions, Files, Copy or About.

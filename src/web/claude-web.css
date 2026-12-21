@@ -258,6 +258,10 @@ body.cw-keys #cw-keys {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  dialog.cw-dialog {
+    animation: none;
+  }
+
   #cw-keys {
     transition: none;
   }
@@ -323,18 +327,43 @@ body.cw-bar-top #cw-bar {
 
 /* ---- Menu dialog ------------------------------------------------------------------ */
 
-/* Top centre on large screens; the tab panel scrolls, the title and tabs stay in view. */
-dialog.cw-dialog {
+/* A panel at the side, full height; the page makes room for it (body.cw-panel), so the
+   terminal is narrower instead of covered. The tab panel scrolls, the title and tabs stay. */
+body {
+  --cw-panel-width: min(380px, 45vw);
+  --cw-panel-height: calc(var(--cw-viewport-height, 100vh) * 0.6);
+}
+
+body.cw-panel {
   box-sizing: border-box;
-  width: min(40rem, 94vw);
-  max-height: calc(100% - 32px);
-  margin: 16px auto auto;
-  padding: 16px;
-  border: 1px solid var(--cw-border);
-  border-radius: 12px;
+  padding-right: var(--cw-panel-width);
+}
+
+dialog.cw-dialog {
+  position: fixed;
+  z-index: 20;
+  inset: var(--cw-viewport-top, 0) 0 auto auto;
+  box-sizing: border-box;
+  width: var(--cw-panel-width);
+  max-width: none;
+  height: var(--cw-viewport-height, 100%);
+  max-height: none;
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-left: 1px solid var(--cw-line);
+  border-radius: 0;
   background: var(--cw-surface);
   color: var(--cw-text);
   font: 15px system-ui, sans-serif;
+  animation: cw-panel-in 0.16s ease-out;
+}
+
+@keyframes cw-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
 }
 
 dialog.cw-dialog[open] {
@@ -346,9 +375,6 @@ dialog.cw-dialog:focus {
   outline: none;
 }
 
-dialog.cw-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.6);
-}
 
 .cw-menu-head {
   flex: 0 0 auto;
@@ -402,10 +428,11 @@ dialog.cw-dialog::backdrop {
   min-width: 40px;
 }
 
+/* The panel is narrow everywhere: all tabs share its width, icon above label, so none is cut off. */
 .cw-tabs {
   flex: 0 0 auto;
   display: flex;
-  gap: 4px;
+  gap: 0;
   margin-bottom: 12px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -413,11 +440,16 @@ dialog.cw-dialog::backdrop {
 }
 
 .cw-dialog .cw-tab {
-  flex: 0 0 auto;
+  flex: 1 1 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 2px;
+  font-size: 12px;
   border: 0;
   border-bottom: 3px solid transparent;
   border-radius: 8px 8px 0 0;
@@ -529,33 +561,30 @@ dialog.cw-dialog::backdrop {
 /* Phones: full screen, and the settings become tiles in two columns. Rows with their own
    controls (text size, font) keep the full width and come after the tiles. */
 @media (pointer: coarse), (max-width: 480px) {
+  /* On phones the panel comes up from the bottom and the terminal keeps the top part. */
+  body.cw-panel {
+    padding-right: 0;
+    padding-bottom: var(--cw-panel-height);
+  }
+
   dialog.cw-dialog {
-    top: var(--cw-viewport-top, 0);
+    inset: calc(var(--cw-viewport-top, 0px) + var(--cw-viewport-height, 100vh) - var(--cw-panel-height)) 0 auto 0;
     width: 100%;
-    max-width: none;
-    height: var(--cw-viewport-height, 100%);
-    max-height: none;
-    margin: 0;
-    padding: 12px;
-    border: 0;
-    border-radius: 0;
+    height: var(--cw-panel-height);
+    padding: 10px 12px;
+    border-left: 0;
+    border-top: 1px solid var(--cw-line);
+    border-radius: 14px 14px 0 0;
+    animation-name: cw-panel-up;
   }
 
-  /* All tabs share the width, icon above label, so none is cut off. */
-  .cw-tabs {
-    gap: 0;
+  @keyframes cw-panel-up {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
   }
 
-  .cw-dialog .cw-tab {
-    flex: 1 1 0;
-    flex-direction: column;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: 52px;
-    padding: 4px 2px;
-    font-size: 12px;
-  }
 
   .cw-menu-list {
     display: grid;
