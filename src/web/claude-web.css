@@ -175,12 +175,15 @@ body {
 
 /* Context and usage meters: label, a short bar and the number. The number is always
    shown, so the colour only adds to it. */
+/* One above the other, so the pair takes the room of one. */
 #cw-meters {
   display: flex;
-  gap: 10px;
-  align-items: center;
+  flex-direction: column;
+  gap: 3px;
+  align-items: stretch;
   color: var(--cw-muted);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
@@ -190,7 +193,8 @@ body {
 }
 
 .cw-meter {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1.9em 44px auto;
   gap: 5px;
   align-items: center;
 }
@@ -785,34 +789,9 @@ dialog.cw-dialog::backdrop {
   color: var(--cw-link);
 }
 
-/* ---- Phones: "Write a message" between Menu and File, the key buttons in a row of their own ---- */
-.cw-bar-middle {
-  display: none;
-}
-
+/* ---- Phones: Menu, Keys and File as icons, the key buttons in a row of their own ---- */
 @media (pointer: coarse), (max-width: 480px) {
-  /* From nothing, so it shrinks to make room (meters, say) instead of wrapping to a new row. */
-  .cw-bar-middle {
-    display: flex;
-    flex: 1 1 0;
-    min-width: 0;
-  }
-
-  /* It looks like the text box it opens. */
-  #cw-bar button.cw-write {
-    flex: 1 1 auto;
-    min-width: 0;
-    justify-content: flex-start;
-    overflow: hidden;
-    background: var(--cw-field);
-    box-shadow: inset 0 0 0 1px var(--cw-line);
-    color: var(--cw-muted);
-    font-weight: 400;
-    text-align: left;
-    text-overflow: ellipsis;
-  }
-
-  /* Menu, Keys and File are icons here, which leaves the room to the message field. */
+  /* Icons only, which leaves the room to the meters. */
   #cw-bar .cw-bar-start .cw-bar-label,
   #cw-bar .cw-bar-end .cw-bar-label {
     display: none;
@@ -862,115 +841,9 @@ dialog.cw-dialog::backdrop {
   #cw-keys .cw-key[data-key="Control C"] { order: 6; }
   #cw-keys .cw-key { order: 7; }
 
-  /* The message field keeps its words whatever else is folded to icons. */
-  #cw-bar button.cw-write .cw-bar-label {
-    display: inline;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  #cw-bar .cw-write .cw-icon {
-    flex: none;
-    margin-right: 6px;
-  }
-
-  /* With the keys in their own row, the meters fit next to the message field again. */
+  /* With the keys in their own row, the meters fit next to Menu and Keys again. */
   body.cw-keys #cw-meters:not([hidden]) {
     display: flex;
-  }
-}
-
-/* ---- The sheet for writing a message (compose.js) ---- */
-#cw-compose {
-  gap: 10px;
-}
-
-.cw-compose-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.cw-compose-head h2 {
-  margin: 0;
-  font-size: 17px;
-}
-
-.cw-compose-context {
-  flex: 0 1 auto;
-  max-height: 32vh;
-  margin: 0;
-  padding: 8px 10px;
-  overflow: auto;
-  border-radius: 8px;
-  background: var(--cw-page);
-  color: var(--cw-muted);
-  font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.cw-compose-context[hidden],
-.cw-compose-recent[hidden] {
-  display: none;
-}
-
-#cw-compose-text {
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 6em;
-  padding: 10px 12px;
-  resize: vertical;
-  border: 1px solid var(--cw-border);
-  border-radius: 10px;
-  background: var(--cw-field);
-  color: var(--cw-text);
-  font: 16px/1.4 system-ui, sans-serif;
-}
-
-#cw-compose-text:focus {
-  outline: 2px solid var(--cw-on-edge);
-  outline-offset: 0;
-}
-
-.cw-compose-recent {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 30vh;
-  overflow-y: auto;
-}
-
-.cw-dialog button.cw-compose-chip {
-  justify-content: flex-start;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cw-compose-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.cw-compose-actions button[hidden] {
-  display: none;
-}
-
-.cw-dialog button.cw-primary {
-  border-color: var(--cw-on-edge);
-  background: var(--cw-on-edge);
-  color: var(--cw-page);
-  font-weight: 600;
-}
-
-/* On phones the sheet fills what the keyboard leaves, with the buttons right above it. */
-@media (pointer: coarse), (max-width: 480px) {
-  .cw-compose-actions button {
-    flex: 1 1 0;
   }
 }
 

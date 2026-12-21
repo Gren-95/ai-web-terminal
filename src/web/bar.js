@@ -36,13 +36,10 @@
   keyGroup.setAttribute('aria-label', 'Key buttons');
   var end = document.createElement('div');
   end.className = 'cw-bar-end';
-  // On phones, between Menu and File: "Write a message" (compose.js). The key buttons get a
-  // row of their own above, so they are in reach without unfolding (see the stylesheet).
-  var middle = document.createElement('div');
-  middle.className = 'cw-bar-middle';
+  // On phones the key buttons get a row of their own, so they are in reach without unfolding
+  // (see the stylesheet).
   bar.appendChild(start);
   bar.appendChild(keyGroup);
-  bar.appendChild(middle);
   bar.appendChild(end);
   var PHONE = window.matchMedia('(pointer: coarse), (max-width: 480px)');
   document.body.appendChild(bar);
@@ -78,14 +75,11 @@
     return button;
   }
 
-  // zone is 'start' (before the Keys button), 'middle' (between, phones only) or 'end' (the
-  // default, at the far end).
+  // zone is 'start' (before the Keys button) or 'end' (the default, at the far end).
   function addButton(label, name, onClick, iconName, zone) {
     var button = makeButton(label, name, onClick, iconName);
     if (zone === 'start') {
       start.insertBefore(button, keysToggle);
-    } else if (zone === 'middle') {
-      middle.appendChild(button);
     } else {
       end.appendChild(button);
     }

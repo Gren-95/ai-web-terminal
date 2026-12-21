@@ -58,10 +58,12 @@ test('should sit before the File button and stay inside the bar on a phone', asy
     return { metersRight: box('#cw-meters').right, metersLeft: box('#cw-meters').left,
       fileLeft: box('#cw-bar button[aria-label^="Upload a file"]').left,
       fileRight: box('#cw-bar button[aria-label^="Upload a file"]').right,
-      writeRight: box('#cw-bar button.cw-write').right, width: window.innerWidth };
+      keysRight: box('#cw-bar button[aria-controls="cw-keys"]').right, width: window.innerWidth,
+      rows: [...document.querySelectorAll('#cw-meters .cw-meter')].filter((m) => m.checkVisibility()).map((m) => Math.round(m.getBoundingClientRect().top)) };
   });
-  // The keys have their own row on a phone, so the meters stay, between the message field and File.
-  assert.ok(layout.metersLeft >= layout.writeRight && layout.metersRight <= layout.fileLeft, JSON.stringify(layout));
+  // The keys have their own row on a phone, so the meters stay, between Keys and File.
+  assert.ok(layout.metersLeft >= layout.keysRight && layout.metersRight <= layout.fileLeft, JSON.stringify(layout));
+  assert.ok(layout.rows.length === 2 && layout.rows[1] > layout.rows[0], 'context and usage one above the other: ' + JSON.stringify(layout));
   assert.ok(layout.fileRight <= layout.width, JSON.stringify(layout));
   await showKeys(page);
   assert.equal(await page.locator('#cw-meters').isVisible(), true);
