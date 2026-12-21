@@ -68,8 +68,8 @@ real address in the gateway's connection table.
 
 So your own phone and computer do not send the message every time, keep a list of allowed
 devices. Set `ALLOWED_DEVICES` (and, for the menu's suggestions, `SEEN_DEVICES`) in
-`host/start.conf` to files inside a directory the container can reach. The menu then has a
-**Devices** tab: the devices seen lately, each with **Allow**, the allowed ones with **Remove**,
+`host/start.conf` to files inside a directory the container can reach. The menu's Sessions tab then has a
+**Devices** part: the devices seen lately, each with **Allow**, the allowed ones with **Remove**,
 and a field to add one by hand. The file can be edited by hand too: one entry per line, then an
 optional note; lines starting with `#` are comments, and stay when the menu changes the list.
 

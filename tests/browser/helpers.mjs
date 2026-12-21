@@ -110,7 +110,7 @@ export async function openMenu(page) {
   await page.waitForFunction(() => document.getElementById('cw-menu').getAnimations().length === 0);
 }
 
-// Opens the menu on one of its tabs: Settings, Sessions, Files, Copy or About.
+// Opens the menu on one of its tabs: Settings, Sessions (with Devices), Files (with Copy text) or About.
 // In CI, with every file's browser starting at once right after the rig, the menu has been seen
 // to open and then be gone before the tab could be pressed (the page reloading itself while the
 // upload endpoint was still starting is the likeliest cause, not confirmed). So it is opened

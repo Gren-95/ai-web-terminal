@@ -77,7 +77,7 @@ test('should show session details and send rename and end requests', async () =>
 test('should show the screen as selectable text and copy it', async () => {
   const { page, context } = await openPage(browser);
   await typeLine(page, 'echo copy-me-$((40+2))');
-  await openTab(page, 'Copy');
+  await openTab(page, 'Files');
   await page.waitForSelector('#cw-copy textarea');
   const shown = await page.locator('#cw-copy textarea').inputValue();
   assert.match(shown, /copy-me-42/);
@@ -149,7 +149,11 @@ test('should offer the menu sections as tabs, with arrow keys moving between the
   const { page, context } = await openPage(browser);
   await openMenu(page);
   const tabs = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.textContent + ':' + tab.getAttribute('aria-selected')));
-  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'Copy:false', 'Devices:false', 'About:false']);
+  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'About:false']);
+  // Devices is a section of Sessions, Copy text one of Files.
+  const sections = await page.evaluate(() => [...document.querySelectorAll('#cw-menu .cw-tab-section')]
+    .map((section) => section.closest('[role=tabpanel]').id + ':' + section.querySelector('h3').textContent));
+  assert.deepEqual(sections.sort(), ['cw-panel-files:Copy text', 'cw-panel-sessions:Devices']);
   const shownPanels = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tabpanel]')].filter((panel) => !panel.hidden).map((panel) => panel.id));
   assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
   await page.locator('#cw-menu [role=tab]', { hasText: 'Settings' }).focus();
@@ -252,9 +256,9 @@ test('should keep the menu a single column on desktop', async () => {
   await context.close();
 });
 
-test('should allow a device seen lately from the Devices tab, and remove it again', async () => {
+test('should allow a device seen lately from the Devices section, and remove it again', async () => {
   const { page, context } = await openPage(browser);
-  await openTab(page, 'Devices');
+  await openTab(page, 'Sessions');
   const seen = page.locator('#cw-devices li', { hasText: 'phone-7' }).first();
   await seen.waitFor();
   assert.match(await seen.innerText(), /Tailscale/);

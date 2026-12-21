@@ -174,6 +174,6 @@
     if (!config.hasDevices) {
       return;
     }
-    buildPanel(window.claudeWeb.menu.addTab({ id: 'devices', label: 'Devices', icon: 'shield', order: 3.5, onShow: refresh }));
+    buildPanel(window.claudeWeb.menu.addTab({ id: 'devices', label: 'Devices', icon: 'shield', order: 3.5, onShow: refresh, into: 'sessions' }));
   });
 })();

@@ -69,7 +69,7 @@ the clipboard and says "Copied". This needs the page on HTTPS (or on localhost),
 the clipboard from other pages. When a program inside has the mouse to itself, hold Shift while
 dragging: the browser's own selection is copied when the button is let go.
 
-On a phone, or to pick from more than the screen, the Copy tab of the menu shows what is on the
+On a phone, or to pick from more than the screen, the Copy text part of the menu's Files tab shows what is on the
 terminal screen as plain text that can be selected like any other text, with a Copy all button.
 If text is selected in the terminal, that selection is shown instead.
 
@@ -85,7 +85,7 @@ If text is selected in the terminal, that selection is shown instead.
 - Tool bar above the terminal, in the menu settings, moves the bar to the top.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button opens the menu as a panel over the lower part of the screen, with tabs:
-  Settings, Sessions, Files, Copy, Devices and About. The terminal keeps the upper part, resized
+  Settings, Sessions (with Devices below), Files (with Copy text below) and About. The terminal keeps the upper part, resized
   to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: text size, font, light theme, tool bar position, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
