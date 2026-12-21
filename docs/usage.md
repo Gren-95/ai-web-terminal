@@ -86,7 +86,7 @@ If text is selected in the terminal, that selection is shown instead.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button opens the menu as a panel over the lower part of the screen, with tabs:
   Settings, Sessions (with Devices below), Files (with Copy text below) and About. The terminal keeps the upper part, resized
-  to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: text size, font, light theme, tool bar position, keep the screen on (where the browser allows it) and notifications.
+  to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: theme (Browser, Light or Dark; Browser follows the device), font, tool bar position, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 

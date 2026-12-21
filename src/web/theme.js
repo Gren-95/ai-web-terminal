@@ -1,4 +1,5 @@
-// Light theme and font choice, in the menu. Both are remembered per browser.
+// Theme (light, dark, or as the browser is set) and font choice, in the menu. Both are
+// remembered per browser.
 (function () {
   'use strict';
 
@@ -32,8 +33,22 @@
   var darkTheme = null;
   var defaultFont = null;
 
-  function applyTheme(isLight) {
+  // 'light', 'dark' or 'browser' (the default): the browser's own light or dark setting,
+  // followed when it changes, as many phones do at sunset.
+  var PREFERS_LIGHT = window.matchMedia('(prefers-color-scheme: light)');
+  var THEMES = ['browser', 'light', 'dark'];
+
+  function isLightNow(theme) {
+    return theme === 'light' || (theme === 'browser' && PREFERS_LIGHT.matches);
+  }
+
+  function applyTheme(theme) {
+    var isLight = isLightNow(theme);
     document.body.classList.toggle('cw-light', isLight);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isLight ? '#f0f0f0' : '#111111');
+    }
     if (window.term && darkTheme !== null) {
       window.term.options.theme = isLight ? LIGHT : darkTheme;
     }
@@ -46,12 +61,21 @@
     }
   }
 
-  var isLight = window.localStorage.getItem(THEME_SETTING) === 'light';
+  var saved = window.localStorage.getItem(THEME_SETTING);
+  var theme = THEMES.indexOf(saved) === -1 ? 'browser' : saved;
   var font = window.localStorage.getItem(FONT_SETTING) || '';
 
-  menu.addToggle('Light theme', 'theme', isLight, function (isOn) {
-    window.localStorage.setItem(THEME_SETTING, isOn ? 'light' : 'dark');
-    applyTheme(isOn);
+  menu.addSegmented('Theme', 'theme', [
+    { value: 'browser', label: 'Browser' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }
+  ], theme, function (value) {
+    theme = value;
+    window.localStorage.setItem(THEME_SETTING, value);
+    applyTheme(value);
+  });
+  PREFERS_LIGHT.addEventListener('change', function () {
+    if (theme === 'browser') {
+      applyTheme(theme);
+    }
   });
   menu.addChoice('Font', 'font', FONTS, font, function (value) {
     window.localStorage.setItem(FONT_SETTING, value);
@@ -61,11 +85,11 @@
   window.claudeWeb.whenTerminalReady(function (term) {
     darkTheme = DARK;
     defaultFont = term.options.fontFamily;
-    applyTheme(isLight);
+    applyTheme(theme);
     if (font) {
       applyFont(font);
     }
   });
   // Colour the page at once, before the terminal exists, to avoid a dark flash.
-  document.body.classList.toggle('cw-light', isLight);
+  document.body.classList.toggle('cw-light', isLightNow(theme));
 })();

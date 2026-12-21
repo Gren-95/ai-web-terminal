@@ -1,5 +1,5 @@
-// Display settings in the menu: text size, tool bar above or below
-// the terminal, and an optional screen wake lock. All are remembered per browser.
+// Display settings: the text size, a slider in the tool bar; in the menu, the tool bar above or
+// below the terminal and an optional screen wake lock. All are remembered per browser.
 (function () {
   'use strict';
 
@@ -22,11 +22,37 @@
     window.localStorage.setItem(FONT_SETTING, String(clamped));
   }
 
-  menu.addStepper('Text size', 'text', 'Smaller text', 'Larger text', function (step) {
+  // The slider follows while dragged: the terminal is fitted at each step, and tmux with it.
+  var size = document.createElement('label');
+  size.id = 'cw-size';
+  size.title = 'Text size';
+  var slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = String(MIN_FONT);
+  slider.max = String(MAX_FONT);
+  slider.step = '1';
+  slider.setAttribute('aria-label', 'Text size');
+  size.appendChild(window.claudeWeb.icon('text'));
+  size.appendChild(slider);
+  slider.addEventListener('input', function () {
     if (window.term) {
-      setFontSize(window.term, window.term.options.fontSize + step);
+      setFontSize(window.term, Number(slider.value));
+    }
+    slider.setAttribute('aria-valuetext', slider.value + ' pixels');
+  });
+  // Let go: the keyboard goes back to the terminal (a phone keeps its keyboard away until then).
+  slider.addEventListener('change', function () {
+    if (window.term && window.matchMedia('(pointer: fine)').matches) {
+      window.term.focus();
     }
   });
+  window.claudeWeb.bar.addWidget(size, 'start');
+
+  function showSize(term) {
+    slider.value = String(term.options.fontSize);
+    slider.setAttribute('aria-valuetext', slider.value + ' pixels');
+  }
+
   window.claudeWeb.whenTerminalReady(function (term) {
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
@@ -36,6 +62,7 @@
       term.options.fontSize = PHONE_FONT;
       term.fit();
     }
+    showSize(term);
   });
 
   menu.addToggle('Tool bar above the terminal', 'up', bar.isOnTop(), function (isOn) {
