@@ -36,8 +36,18 @@ export async function pageReady(page) {
 }
 
 // Opens the terminal page and waits until ttyd and the page scripts are ready.
-export async function openPage(browser, { phone = false, path = '/' } = {}) {
+// A page of a device that already keeps to the default session (device-session.js), unless
+// fresh: the rig's session list says another device uses the default one, which would send a
+// new device to a session of its own.
+export async function openPage(browser, { phone = false, path = '/', fresh = false } = {}) {
   const context = await browser.newContext(phone ? PHONE : DESKTOP);
+  if (!fresh) {
+    await context.addInitScript(() => {
+      if (window.localStorage.getItem('claude-web-device-session') === null) {
+        window.localStorage.setItem('claude-web-device-session', '');
+      }
+    });
+  }
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

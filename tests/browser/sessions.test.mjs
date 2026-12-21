@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { BASE_URL, openBrowser, openPage, openTab, pageReady, waitForScreen } from './helpers.mjs';
+
+let browser;
+before(async () => { browser = await openBrowser(); });
+after(async () => { await browser.close(); });
+
+const kept = (page) => page.evaluate(() => window.localStorage.getItem('claude-web-device-session'));
+
+// The rig's session list: the default session has a tab attached, so another device uses it.
+test('should start a session of its own on a new device while another device uses the default one', async () => {
+  const { page, context, errors } = await openPage(browser, { fresh: true });
+  const sockets = [];
+  page.on('websocket', (socket) => sockets.push(socket.url()));
+  assert.equal(new URL(page.url()).searchParams.get('arg'), 'desktop');
+  await waitForScreen(page, /session-arg=desktop/);
+  assert.equal(await kept(page), 'desktop');
+  // The device keeps to it: the plain address opens it again, without touching the default one.
+  await page.goto(BASE_URL + '/');
+  await pageReady(page);
+  assert.equal(new URL(page.url()).searchParams.get('arg'), 'desktop');
+  assert.equal(sockets.length, 1, 'one connection, to the device session only: ' + sockets.join(' '));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should name a phone session after the kind of device', async () => {
+  const { page, context } = await openPage(browser, { fresh: true, phone: true });
+  assert.equal(new URL(page.url()).searchParams.get('arg'), 'phone');
+  await context.close();
+});
+
+test('should take the default session on a new device when no other device uses it', async () => {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 600 } });
+  await context.route('**/_paste/sessions.json', (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ success: true, sessions: [{ name: '', attached: 0, activity: 1700000000, path: '/srv' }] }) }));
+  const page = await context.newPage();
+  await page.goto(BASE_URL + '/');
+  await pageReady(page);
+  assert.equal(new URL(page.url()).search, '');
+  await waitForScreen(page, /session-arg=none/);
+  assert.equal(await kept(page), '');
+  await context.close();
+});
+
+test('should keep to a session opened by its address, and to the default one chosen in the Sessions tab', async () => {
+  const { page, context } = await openPage(browser, { fresh: true, path: '/?arg=blog' });
+  assert.equal(await kept(page), 'blog');
+  await page.goto(BASE_URL + '/');
+  await pageReady(page);
+  assert.equal(new URL(page.url()).searchParams.get('arg'), 'blog');
+  await openTab(page, 'Sessions');
+  await page.waitForSelector('#cw-sessions li a');
+  await Promise.all([page.waitForURL(BASE_URL + '/'), page.click('#cw-sessions li a[href="/"]')]);
+  await pageReady(page);
+  assert.equal(await kept(page), '');
+  assert.equal(new URL(page.url()).search, '', 'the default session, though another device uses it: it was chosen');
+  await context.close();
+});

@@ -45,7 +45,8 @@ runs Claude Code.
 - No TCP port. ttyd and the upload endpoint listen on unix sockets that only the reverse
   proxy can read.
 - Several sessions: `/?arg=name` opens its own tmux session, each with its own working
-  directory if you set one. The menu lists and creates them.
+  directory if you set one. The menu lists and creates them. Each device keeps to its own: a
+  new device takes a session of its own while another device is using the default one.
 - Paste an image with Ctrl+V and Claude Code attaches it as `[Image #1]`.
 - Upload any file by drag and drop or with the File button. The saved path is typed into
   the prompt.
