@@ -42,6 +42,11 @@ gets the same input and its output is shown instead.
 
 Good to know:
 
+- The usage limits belong to the account, not the session: every Claude Code on the host that
+  runs the script (in a web session or not, say over SSH) also saves them to `_usage.json`,
+  and each page shows whichever numbers are newest. A limit whose reset time has passed shows
+  0% until Claude Code reports it again.
+
 - The usage limit numbers exist only for claude.ai subscription logins, and only after
   the first reply of a session. With an API key there is a context meter only.
 - The meters update when Claude replies, so they stand still while a session is idle.

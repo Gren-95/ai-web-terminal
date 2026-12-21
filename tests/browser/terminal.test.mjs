@@ -44,11 +44,12 @@ test('should shrink the page to the visible area when a phone keyboard opens', a
     const body = document.body.getBoundingClientRect();
     const bar = document.getElementById('cw-bar').getBoundingClientRect();
     const buffer = window.term.buffer.active;
-    return { top: body.top, height: body.height, barBottom: bar.bottom, rows: window.term.rows, atBottom: buffer.viewportY === buffer.baseY, cursorRow: buffer.cursorY };
+    return { top: body.top, height: body.height, barTop: bar.top, rows: window.term.rows, atBottom: buffer.viewportY === buffer.baseY, cursorRow: buffer.cursorY };
   });
   assert.equal(state.top, 30);
   assert.equal(state.height, 400);
-  assert.equal(state.barBottom, 430);
+  // The bar is at the top of what is visible (its default place).
+  assert.equal(state.barTop, 30);
   assert.ok(state.rows < rowsBefore);
   assert.ok(state.atBottom);
   assert.equal(state.cursorRow, state.rows - 1);
@@ -97,8 +98,8 @@ test('should load the page again by itself when the page scripts failed to load'
   const context = await browser.newContext({ viewport: { width: 1100, height: 600 } });
   const page = await context.newPage();
   let failures = 1;
-  await page.route('**/_paste/*.js', (route) => {
-    if (failures > 0 && route.request().url().endsWith('/common.js')) {
+  await page.route('**/_paste/*.js*', (route) => {
+    if (failures > 0 && new URL(route.request().url()).pathname.endsWith('/common.js')) {
       failures -= 1;
       return route.abort();
     }
@@ -126,5 +127,29 @@ test('should use the project icon as the favicon', async () => {
   }
   await page.goto(BASE_URL + '/_paste/idle.html');
   assert.equal(await page.locator('link[rel="icon"]').count(), 2);
+  await context.close();
+});
+
+test('should ask for its scripts by version, and let the browser keep them', async () => {
+  const { page, context } = await openPage(browser);
+  const sources = await page.evaluate(() => [...document.querySelectorAll('script[src^="/_paste/"]')].map((s) => s.getAttribute('src')));
+  assert.ok(sources.length > 10 && sources.every((src) => /\?v=\d+\.\d+\.\d+$/.test(src)), sources.join(' '));
+  const cache = await page.evaluate(async (src) => (await fetch(src)).headers.get('cache-control'), sources[0]);
+  assert.equal(cache, 'max-age=31536000, immutable');
+  const plain = await page.evaluate(async () => (await fetch('/_paste/bar.js')).headers.get('cache-control'));
+  assert.equal(plain, 'no-cache');
+  await context.close();
+});
+
+test('should keep the tool bar when the visible area reports almost no height for a moment', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const before = await page.evaluate(() => document.body.getBoundingClientRect().height);
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { get: () => 0, configurable: true });
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => [document.body.getBoundingClientRect().height, document.getElementById('cw-bar').checkVisibility()]);
+  assert.deepEqual(after, [before, true]);
   await context.close();
 });

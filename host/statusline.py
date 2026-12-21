@@ -24,6 +24,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONF_PATH = os.path.join(HERE, "start.conf")
 DEFAULT_FILE = "_default"
+# The usage limits are the account's: whichever Claude Code on the host saw them last, in or
+# out of a web session, writes them here too, so every page shows the newest.
+SHARED_USAGE_FILE = "_usage"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_]{1,32}$")
 TMUX_TIMEOUT_SECONDS = 2
 NEXT_TIMEOUT_SECONDS = 5
@@ -139,6 +142,11 @@ def main():
     if directory and name:
         try:
             save(status, directory, name)
+        except OSError:
+            pass
+    if directory and (status["usage"]["fiveHour"] or status["usage"]["sevenDay"]):
+        try:
+            save({"updated": status["updated"], "usage": status["usage"]}, directory, SHARED_USAGE_FILE)
         except OSError:
             pass
     line = run_next(conf["STATUSLINE_NEXT"], raw) if conf.get("STATUSLINE_NEXT") else None

@@ -15,7 +15,7 @@
   <a href="https://paypal.me/gren9559"><img src="https://img.shields.io/badge/donate-PayPal-blue" alt="Donate with PayPal"></a>
 </p>
 
-![The terminal page in a desktop browser, with the tool bar below the terminal](docs/screenshot-desktop.png)
+![The terminal page in a desktop browser, with the tool bar above the terminal](docs/screenshot-desktop.png)
 
 A small Docker container serves a terminal page ([ttyd](https://github.com/tsl0922/ttyd)).
 Each browser tab attaches to a tmux session on the **host**, running `claude` as root.
@@ -58,7 +58,8 @@ runs Claude Code.
 - Installable as an app (PWA): add it to the home screen for a fullscreen terminal.
 - File browser to download files or whole folders (zip) and upload into folders, in directories
   you allow.
-- Context window and usage limit meters in the tool bar, fed by Claude Code's status line.
+- Context window and usage limit meters in the tool bar, fed by Claude Code's status line. The
+  usage limits are the account's, so the newest numbers any Claude Code on the host saw are shown.
 - Optional audit log of attaches, uploads, downloads and refused requests.
 - ttyd refuses requests that lack the `Remote-User` header set by the auth proxy. The
   upload endpoint also checks the `Origin` header.
