@@ -913,3 +913,71 @@ dialog.cw-dialog::backdrop {
     flex: 1 1 0;
   }
 }
+
+/* ---- The Devices tab (devices.js) ---- */
+.cw-device-intro {
+  margin: 0 0 8px;
+  color: var(--cw-muted);
+  font-size: 14px;
+}
+
+.cw-device-heading {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+
+.cw-device-heading[hidden],
+.cw-device-list[hidden] {
+  display: none;
+}
+
+.cw-device-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cw-device-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--cw-line);
+}
+
+.cw-device-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cw-device-entry {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.cw-device-detail,
+.cw-device-empty {
+  display: block;
+  color: var(--cw-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.cw-device-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cw-device-form input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.cw-device-list li > button {
+  flex: none;
+  white-space: nowrap;
+}

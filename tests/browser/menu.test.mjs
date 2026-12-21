@@ -149,7 +149,7 @@ test('should offer the menu sections as tabs, with arrow keys moving between the
   const { page, context } = await openPage(browser);
   await openMenu(page);
   const tabs = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.textContent + ':' + tab.getAttribute('aria-selected')));
-  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'Copy:false', 'About:false']);
+  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'Copy:false', 'Devices:false', 'About:false']);
   const shownPanels = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tabpanel]')].filter((panel) => !panel.hidden).map((panel) => panel.id));
   assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
   await page.locator('#cw-menu [role=tab]', { hasText: 'Settings' }).focus();
@@ -244,26 +244,26 @@ test('should keep the menu a single column on desktop', async () => {
   await context.close();
 });
 
-test('should trust this device from the settings, and still show it after a reload', async () => {
+test('should allow a device seen lately from the Devices tab, and remove it again', async () => {
   const { page, context } = await openPage(browser);
-  await openMenu(page);
-  const entry = menuEntry(page, 'Trust this device');
-  await entry.waitFor();
-  assert.equal(await entry.getAttribute('aria-checked'), 'false');
-  await entry.click();
-  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('trusted'));
-  assert.equal(await entry.getAttribute('aria-checked'), 'true');
-  const cookies = await context.cookies();
-  const key = cookies.find((c) => c.name === 'claude_web_device');
-  assert.ok(key && key.httpOnly && /^[0-9a-f]{64}$/.test(key.value), 'a key the page scripts cannot read');
-  assert.equal(await page.evaluate(() => document.cookie.includes('claude_web_device')), false);
-  await page.reload();
-  await pageReady(page);
-  await openMenu(page);
-  await menuEntry(page, 'Trust this device').waitFor();
-  assert.equal(await menuEntry(page, 'Trust this device').getAttribute('aria-checked'), 'true');
-  await menuEntry(page, 'Trust this device').click();
-  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('no longer trusted'));
+  await openTab(page, 'Devices');
+  const seen = page.locator('#cw-devices li', { hasText: 'phone-7' }).first();
+  await seen.waitFor();
+  assert.match(await seen.innerText(), /Tailscale/);
+  await seen.locator('button', { hasText: 'Allow' }).click();
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('Allowed phone-7'));
+  const allowed = page.locator('#cw-devices .cw-device-list').nth(1).locator('li', { hasText: 'phone-7' });
+  await allowed.waitFor();
+  assert.equal(await page.locator('#cw-devices .cw-device-list').first().locator('li', { hasText: 'phone-7' }).locator('button').count(), 0, 'no Allow once allowed');
+  await page.fill('#cw-devices input[name=entry]', 'My-Laptop');
+  await page.fill('#cw-devices input[name=note]', 'work laptop');
+  await page.click('#cw-devices form button');
+  await page.locator('#cw-devices li', { hasText: 'my-laptop' }).waitFor();
+  await allowed.locator('button', { hasText: 'Remove' }).click();
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('Removed phone-7'));
+  await page.fill('#cw-devices input[name=entry]', 'two words');
+  await page.click('#cw-devices form button');
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent.includes('without spaces'));
   await context.close();
 });
 
