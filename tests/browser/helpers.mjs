@@ -94,9 +94,24 @@ export async function openMenu(page) {
 }
 
 // Opens the menu on one of its tabs: Settings, Sessions, Files, Copy or About.
+// In CI, with every file's browser starting at once right after the rig, the menu has been seen
+// to open and then be gone before the tab could be pressed (the page reloading itself while the
+// upload endpoint was still starting is the likeliest cause, not confirmed). So it is opened
+// again, up to three times, before the test fails.
 export async function openTab(page, name) {
-  await openMenu(page);
-  await page.locator('#cw-menu [role=tab]', { hasText: name }).click();
+  const tab = page.locator('#cw-menu[open] [role=tab]', { hasText: name });
+  for (let attempt = 1; ; attempt++) {
+    await openMenu(page);
+    try {
+      await tab.click({ timeout: 5000 });
+      return;
+    } catch (error) {
+      if (attempt === 3) {
+        throw error;
+      }
+      await pageReady(page);
+    }
+  }
 }
 
 export async function closeMenu(page) {
