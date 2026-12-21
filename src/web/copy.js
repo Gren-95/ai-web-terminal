@@ -63,7 +63,7 @@
   }
 
   buildPanel(window.claudeWeb.menu.addTab({
-    id: 'copy', label: 'Copy', icon: 'copy', order: 3,
+    id: 'copy', label: 'Copy text', icon: 'copy', order: 3, into: 'files',
     onShow: function () {
       if (window.term) {
         text.value = screenText(window.term);

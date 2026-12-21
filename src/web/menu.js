@@ -100,7 +100,13 @@
 
   // options: id, label, icon, order (position among the tabs), onShow (called each time
   // the tab is shown). Returns the panel to fill.
+  // With into: the id of another tab, it is a section at the end of that tab instead, under a
+  // heading, shown and refreshed with it; a tab of its own if that tab is not there.
   function addTab(options) {
+    var host = options.into && tabs.filter(function (tab) { return tab.id === options.into; })[0];
+    if (host) {
+      return addSection(host, options);
+    }
     var button = document.createElement('button');
     var panel = document.createElement('div');
     button.type = 'button';
@@ -131,6 +137,32 @@
     }
     panels.appendChild(panel);
     return panel;
+  }
+
+  function addSection(host, options) {
+    var section = document.createElement('section');
+    var heading = document.createElement('h3');
+    var body = document.createElement('div');
+    section.id = 'cw-panel-' + options.id;
+    section.className = 'cw-tab-section';
+    section.setAttribute('aria-labelledby', 'cw-section-' + options.id);
+    heading.id = 'cw-section-' + options.id;
+    heading.className = 'cw-section-head';
+    heading.appendChild(icon(options.icon));
+    heading.appendChild(document.createTextNode(options.label));
+    section.appendChild(heading);
+    section.appendChild(body);
+    host.panel.appendChild(section);
+    var hostShow = host.onShow;
+    host.onShow = function () {
+      if (hostShow) {
+        hostShow();
+      }
+      if (options.onShow) {
+        options.onShow();
+      }
+    };
+    return body;
   }
 
   var list = addTab({ id: 'settings', label: 'Settings', icon: 'menu', order: 0 });

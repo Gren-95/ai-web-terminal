@@ -24,7 +24,7 @@ where you left off.
 
 | Menu | Phone |
 |---|---|
-| ![Menu panel beside the terminal, with tabs for settings, sessions, files, copy, devices and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
+| ![Menu panel beside the terminal, with tabs for settings, sessions, files and about](docs/screenshot-menu.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone, with Esc, Tab, Ctrl+C and arrow buttons under the terminal"> |
 
 The screenshots show a plain shell in a test container. On a real install the terminal
 runs Claude Code.
