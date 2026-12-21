@@ -642,9 +642,24 @@ class HttpTest(unittest.TestCase):
 
     def test_should_report_error_when_session_list_fails(self):
         with mock.patch.object(upload_server.subprocess, "run", side_effect=OSError("no nsenter")):
-            response, data = self.request("GET", "/_paste/sessions.json")
+            response, data = self.request("GET", "/_paste/sessions.json", headers=SIGNED_IN)
         self.assertEqual(response.status, 500)
         self.assertEqual(json.loads(data)["error"]["code"], "list_failed")
+
+    def test_should_refuse_the_session_list_without_login(self):
+        response, data = self.request("GET", "/_paste/sessions.json")
+        self.assertEqual(response.status, 401)
+
+    def test_should_leave_no_half_file_when_writing_fails(self):
+        before = set(os.listdir(UPLOAD_DIR))
+        with mock.patch.object(upload_server.os, "fchmod", side_effect=OSError("disk full")):
+            status, result = self.upload(b"hello", dict(SIGNED_IN, **{"X-File-Name": "half.txt"}))
+        self.assertEqual((status, result["error"]["code"]), (500, "not_saved"))
+        self.assertEqual(set(os.listdir(UPLOAD_DIR)), before)
+
+    def test_should_not_tell_the_python_version(self):
+        response, _ = self.request("GET", "/_paste/config.json", headers=SIGNED_IN)
+        self.assertNotIn("Python", response.getheader("Server", ""))
 
 
 if __name__ == "__main__":

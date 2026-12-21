@@ -1,0 +1,16 @@
+# Weekly updates, one pull request per kind, so they are few and CI checks each one.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: npm
+    directory: /tests/browser
+    schedule: { interval: weekly }
+    groups:
+      test-tools: { patterns: ["*"] }

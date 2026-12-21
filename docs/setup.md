@@ -27,7 +27,13 @@ The socket directory from the compose file must be mounted into the Caddy contai
 ```
 claude.example.com {
 	@upload path /_paste/*
+	# No other site may show the terminal in a frame (where it could be made to look like
+	# something else and typed into).
+	header Content-Security-Policy "frame-ancestors 'none'"
+	header X-Frame-Options DENY
 	route {
+		# Only the login system may set the login header.
+		request_header -Remote-User
 		forward_auth authelia:9091 {
 			uri /api/authz/forward-auth
 			copy_headers Remote-User
@@ -39,7 +45,9 @@ claude.example.com {
 ```
 
 Keep everything inside one `route` block. Caddy runs `handle` blocks before `route`, so
-a nested `handle` would skip the login.
+a nested `handle` would skip the login. The frame headers matter even though other sites
+cannot sign in: every site under the same registrable domain counts as the same site to the
+browser, so a page on a neighbouring subdomain could frame the terminal with your login.
 
 ### Other proxies and login systems
 
