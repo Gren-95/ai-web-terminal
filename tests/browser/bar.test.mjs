@@ -19,8 +19,8 @@ test('should send the right sequence for each key button on a phone', async () =
   await context.close();
 });
 
-test('should keep the key buttons behind the Keys button until it is pressed', async () => {
-  for (const phone of [false, true]) {
+test('should keep the key buttons behind the Keys button on a desktop until it is pressed', async () => {
+  for (const phone of [false]) {
     const { page, context } = await openPage(browser, { phone });
     const toggle = page.locator('#cw-bar button[aria-controls="cw-keys"]');
     const escape = page.locator('#cw-bar button[aria-label="Escape"]');
@@ -39,6 +39,21 @@ test('should keep the key buttons behind the Keys button until it is pressed', a
     await escape.waitFor({ state: 'hidden' });
     await context.close();
   }
+});
+
+test('should show the key buttons at first on a phone, and remember folding them away', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const toggle = page.locator('#cw-bar button[aria-controls="cw-keys"]');
+  const escape = page.locator('#cw-bar button[aria-label="Escape"]');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(await escape.isVisible(), true);
+  await toggle.click();
+  await escape.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => localStorage.getItem('claude-web-keys')), 'off');
+  await page.reload();
+  await pageReady(page);
+  assert.equal(await escape.isVisible(), false);
+  await context.close();
 });
 
 test('should apply sticky Ctrl and Alt to the next typed character only', async () => {
@@ -89,8 +104,25 @@ test('should move the tool bar above the terminal when switched on, and remember
   await context.close();
 });
 
+test('should keep Menu, Keys and File in place on a phone, with the keys in a row above', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const layout = await page.evaluate(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const menu = box('#cw-bar button[aria-label="Open the menu"]');
+    const write = box('#cw-bar button.cw-write');
+    const file = box('#cw-bar button[aria-label^="Upload a file"]');
+    const group = document.getElementById('cw-keys');
+    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right, writeBetween: write.left > menu.right && write.right < file.left,
+      keysAbove: group.getBoundingClientRect().bottom <= menu.top, canScroll: group.scrollWidth > group.clientWidth };
+  });
+  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.writeBetween && layout.keysAbove, JSON.stringify(layout));
+  const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).map((l) => l.textContent));
+  assert.deepEqual(labels, ['Write a message…'], 'Menu, Keys and File are icons, the message field keeps its words');
+  await context.close();
+});
+
 test('should keep Menu, Keys and File in place while the key buttons open between them', async () => {
-  for (const phone of [false, true]) {
+  for (const phone of [false]) {
     const { page, context } = await openPage(browser, { phone });
     const layout = () => page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();

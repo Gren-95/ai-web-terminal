@@ -34,9 +34,15 @@
   keyGroup.setAttribute('aria-label', 'Key buttons');
   var end = document.createElement('div');
   end.className = 'cw-bar-end';
+  // On phones, between Menu and File: "Write a message" (compose.js). The key buttons get a
+  // row of their own above, so they are in reach without unfolding (see the stylesheet).
+  var middle = document.createElement('div');
+  middle.className = 'cw-bar-middle';
   bar.appendChild(start);
   bar.appendChild(keyGroup);
+  bar.appendChild(middle);
   bar.appendChild(end);
+  var PHONE = window.matchMedia('(pointer: coarse), (max-width: 480px)');
   document.body.appendChild(bar);
 
   function refit() {
@@ -70,11 +76,14 @@
     return button;
   }
 
-  // zone is 'start' (before the Keys button) or 'end' (the default, at the far end).
+  // zone is 'start' (before the Keys button), 'middle' (between, phones only) or 'end' (the
+  // default, at the far end).
   function addButton(label, name, onClick, iconName, zone) {
     var button = makeButton(label, name, onClick, iconName);
     if (zone === 'start') {
       start.insertBefore(button, keysToggle);
+    } else if (zone === 'middle') {
+      middle.appendChild(button);
     } else {
       end.appendChild(button);
     }
@@ -129,6 +138,8 @@
       }
     });
     button.className = 'cw-key';
+    // For the order on phones (see the stylesheet).
+    button.dataset.key = key.name;
     if (key.modifier) {
       button.setAttribute('aria-pressed', 'false');
       armed[key.modifier] = button;
@@ -170,7 +181,10 @@
   }
 
   KEYS.forEach(addKey);
-  setKeysShown(window.localStorage.getItem(KEYS_SETTING) === 'on', false);
+  // Phones start with the key buttons shown (Esc, Shift+Tab, arrows and Enter are how Claude
+  // Code is answered), wider screens with them folded; a choice made with Keys is kept.
+  var savedKeys = window.localStorage.getItem(KEYS_SETTING);
+  setKeysShown(savedKeys ? savedKeys === 'on' : PHONE.matches, false);
   setOnTop(window.localStorage.getItem(TOP_SETTING) === 'on', false);
 
   // Pin the page to the visible area, so the terminal and the bar stay above a phone

@@ -23,7 +23,11 @@
     info: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 11v6 M12 7.5v.5',
     gauge: 'M4 18a8 8 0 1 1 16 0 M12 18l4-6 M4 18h16',
     heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
-    close: 'M6 6l12 12 M18 6L6 18'
+    close: 'M6 6l12 12 M18 6L6 18',
+    pencil: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
+    send: 'M4 12l16-8-6 16-3-7z M11 13l9-9',
+    clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18z M12 7v5l3 2',
+    cursor: 'M12 4v16 M9 4h6 M9 20h6'
   };
 
   function icon(name) {

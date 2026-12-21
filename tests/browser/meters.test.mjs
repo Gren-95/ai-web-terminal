@@ -58,12 +58,13 @@ test('should sit before the File button and stay inside the bar on a phone', asy
     return { metersRight: box('#cw-meters').right, metersLeft: box('#cw-meters').left,
       fileLeft: box('#cw-bar button[aria-label^="Upload a file"]').left,
       fileRight: box('#cw-bar button[aria-label^="Upload a file"]').right,
-      keysRight: box('#cw-bar button[aria-controls="cw-keys"]').right, width: window.innerWidth };
+      writeRight: box('#cw-bar button.cw-write').right, width: window.innerWidth };
   });
-  assert.ok(layout.metersLeft >= layout.keysRight && layout.metersRight <= layout.fileLeft, JSON.stringify(layout));
+  // The keys have their own row on a phone, so the meters stay, between the message field and File.
+  assert.ok(layout.metersLeft >= layout.writeRight && layout.metersRight <= layout.fileLeft, JSON.stringify(layout));
   assert.ok(layout.fileRight <= layout.width, JSON.stringify(layout));
   await showKeys(page);
-  assert.equal(await page.locator('#cw-meters').isVisible(), false);
+  assert.equal(await page.locator('#cw-meters').isVisible(), true);
   await context.close();
 });
 
