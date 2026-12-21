@@ -16,6 +16,9 @@
 # up in the tmux session and in every shell and program started there.
 # The proxy may add the visitor's address and port: "name|address|port".
 WEB_USER="${TTYD_USER:-unknown}"
+# ttyd sets TTYD_USER for every browser tab. Only the upload server, which never sets it, may
+# list, end or rename sessions: from a tab, ?arg=--kill in a link would end a session.
+VIA_TTYD=${TTYD_USER+yes}
 WEB_ADDRESS= WEB_PORT=
 case "$WEB_USER" in
 	*"|"*"|"*)
@@ -67,6 +70,15 @@ full_name() {
 		printf '%s' "$SESSION"
 	fi
 }
+
+case "$1" in
+	--*)
+		if [ -n "$VIA_TTYD" ]; then
+			echo "Sessions are listed, ended and renamed from the menu, not from the address."
+			exit 1
+		fi
+		;;
+esac
 
 case "$1" in
 	--list)

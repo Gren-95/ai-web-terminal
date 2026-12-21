@@ -358,6 +358,8 @@ def run_start_script(*arguments):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "claude-web-paste"
+    # No Python version in the Server header.
+    sys_version = ""
 
     def audit(self, action, **details):
         write_audit(self.headers.get(AUTH_HEADER), action, **details)
@@ -530,6 +532,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, page_config((self.headers.get(AUTH_HEADER) or "")[:MAX_LOGGED_TEXT]))
             return
         if name == "sessions.json" and START_SCRIPT:
+            # Names and folders of the sessions: only for a request that came through the proxy.
+            if not self.headers.get(AUTH_HEADER):
+                self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+                return
             self.send_sessions()
             return
         self.send_web_file(name)
@@ -637,28 +643,50 @@ class Handler(BaseHTTPRequestHandler):
         except FileExistsError:
             self.send_failure(409, "exists", "A file with that name is already there.")
             return
-        # Inherited ACLs can widen the mode asked for above; set it again explicitly.
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "wb") as out:
-            out.write(first)
-            while remaining > 0:
-                chunk = self.rfile.read(min(remaining, READ_CHUNK))
-                if not chunk:
-                    break
-                out.write(chunk)
-                remaining -= len(chunk)
+        except OSError as error:
+            print("upload: cannot create %s: %s" % (path, error), file=sys.stderr)
+            self.send_failure(500, "not_saved", "The file could not be saved.")
+            return
+        # A write that fails (a full disk, say) leaves no half file behind.
+        try:
+            # Inherited ACLs can widen the mode asked for above; set it again explicitly.
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as out:
+                out.write(first)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, READ_CHUNK))
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    remaining -= len(chunk)
+        except OSError as error:
+            print("upload: cannot write %s: %s" % (path, error), file=sys.stderr)
+            remove_quietly(path)
+            self.send_failure(500, "not_saved", "The file could not be saved.")
+            return
         if remaining > 0:
-            os.unlink(path)
+            remove_quietly(path)
             self.send_failure(400, "incomplete", "Upload was cut short. Please try again.")
             return
-        prune_old_uploads()
-        # A folder chosen in the file browser may be shared on purpose; only the private
-        # uploads directory is checked.
-        is_private_upload = self.headers.get("X-Target-Dir") is None
-        if is_private_upload and not self.server.has_warned_exposed:
-            self.server.has_warned_exposed = warn_if_exposed(path)
+        # The file is saved: tidying up and the exposure warning must not turn that into a failure.
+        try:
+            prune_old_uploads()
+            # A folder chosen in the file browser may be shared on purpose; only the private
+            # uploads directory is checked.
+            is_private_upload = self.headers.get("X-Target-Dir") is None
+            if is_private_upload and not self.server.has_warned_exposed:
+                self.server.has_warned_exposed = warn_if_exposed(path)
+        except OSError as error:
+            print("upload: tidying up after %s: %s" % (path, error), file=sys.stderr)
         self.audit("upload", path=path, size=length)
         self.send_json(200, {"success": True, "path": path})
+
+
+def remove_quietly(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

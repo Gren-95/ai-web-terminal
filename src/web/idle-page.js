@@ -10,6 +10,16 @@
   }
   // Only follow a path on this site, never another origin.
   var back = params.get('back') || '/';
-  var isLocalPath = back.charAt(0) === '/' && back.charAt(1) !== '/' && back.indexOf('\\') === -1;
-  document.getElementById('back').setAttribute('href', isLocalPath ? back : '/');
+  // Only an address on this site: parsed as the browser would read it, since it drops tabs and
+  // line breaks and reads a backslash as a slash ("/\t/evil.example" is another site).
+  var target = '/';
+  try {
+    var url = new URL(back, window.location.origin);
+    if (url.origin === window.location.origin) {
+      target = url.pathname + url.search + url.hash;
+    }
+  } catch (error) {
+    target = '/';
+  }
+  document.getElementById('back').setAttribute('href', target);
 })();
