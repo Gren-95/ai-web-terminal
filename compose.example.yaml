@@ -31,9 +31,6 @@ services:
       # Audit log, one JSON object per line. Mount its directory (same path on both sides)
       # and set the same path as AUDIT_LOG in host/start.conf.
       # AUDIT_LOG: /srv/claude-web/log/audit.log
-      # Trust this device in the menu: no ON_ATTACH message from your own browsers. The same
-      # path as TRUSTED_DEVICES in host/start.conf; see docs/hardening.md.
-      # TRUSTED_DEVICES: /srv/claude-web/log/trusted-devices
       # Tool bar meters: directory where host/statusline.py saves context and usage numbers
       # (same path as STATUS_DIR in host/start.conf; mount it below, read-only is enough).
       # STATUS_DIR: /srv/claude-web/status

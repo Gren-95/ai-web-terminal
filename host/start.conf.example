@@ -25,14 +25,18 @@ EXTRA_PATH=/root/.local/bin
 # ON_ATTACH='. /root/.config/claude-web-telegram.env; curl -s "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT_ID" --data-urlencode "text=claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION"'
 ON_ATTACH=
 
+# Devices whose attach sends no message, edited in the menu's Devices tab or by hand: one entry
+# per line (a MAC address, an address or a device name, then a note). ON_ATTACH gets this path as
+# CLAUDE_WEB_ALLOWED_DEVICES and does the matching; host/on-attach.example.sh shows how. It may
+# note what it saw in SEEN_DEVICES (CLAUDE_WEB_SEEN_DEVICES), so the menu can offer to allow it.
+# The upload server reads both from this file; keep them inside a directory it can reach.
+ALLOWED_DEVICES=
+SEEN_DEVICES=
+
 # File that records every attach as one JSON line. Give the container the same path in
 # its AUDIT_LOG variable (and mount the directory there), so uploads, downloads and
 # session changes land in the same file.
 AUDIT_LOG=
-
-# Browsers trusted in the menu send no ON_ATTACH message: the file the upload server writes
-# (TRUSTED_DEVICES in the container, the same path). See docs/hardening.md.
-TRUSTED_DEVICES=
 
 # Tool bar meters (context window and usage limit). Directory where host/statusline.py
 # saves the numbers; give the container the same path in STATUS_DIR and mount it there.

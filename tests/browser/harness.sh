@@ -29,6 +29,9 @@ up() {
 	echo "hi" > "$STATE/files/notes.txt"
 	head -c 300000 /dev/zero > "$STATE/files/reports/2026/backup.tar"
 	ln -s /etc/shadow "$STATE/files/shadow-link"
+	# Two devices the attach command saw, for the Devices tab.
+	printf '%s\n' '{"time": "2026-12-21T10:00:00Z", "entry": "aa:bb:cc:dd:ee:01", "where": "192.168.1.30 (MAC aa:bb:cc:dd:ee:01)", "allowed": false}' \
+		'{"time": "2026-12-21T10:05:00Z", "entry": "phone-7", "where": "100.64.0.7 (phone-7, Tailscale)", "allowed": false}' > "$STATE/status/seen-devices"
 	docker build -q -t claude-web:test "$REPO" >/dev/null
 	docker network create cwt-net >/dev/null
 	# The command prints the URL argument (ttyd -a) and then leaves a shell to type into.
@@ -36,7 +39,7 @@ up() {
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
 		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
 		-e STATUS_DIR="$STATE/status" -v "$STATE/status:$STATE/status" \
-		-e TRUSTED_DEVICES="$STATE/status/trusted-devices" \
+		-e ALLOWED_DEVICES="$STATE/status/allowed-devices" -e SEEN_DEVICES="$STATE/status/seen-devices" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \

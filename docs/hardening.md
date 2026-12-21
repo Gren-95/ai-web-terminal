@@ -60,15 +60,28 @@ address.
 **Keep the whole value under 30 characters.** ttyd 1.7.7 copies the login header into a 30-byte
 buffer and refuses the connection when it does not fit: `alice|192.168.1.20|51234` (24) works,
 but a long login name or an IPv6 address may not. Then leave out the port, or the address.
-
-#### Trusted devices
-
-Not usable yet. Passing the browser's key as a fourth field of the login header does not work:
-ttyd 1.7.7 keeps that header in a 30-byte buffer (`char user[30]` in its `server.h`) and refuses
-the connection when the value does not fit, so a 64-character key can never get through. Leave
-`TRUSTED_DEVICES` unset until the key travels another way. Only characters of an address and a port are kept, and a plain name still works. A
+ Only characters of an address and a port are kept, and a plain name still works. A
 visitor behind NAT, a VPN or Docker's network shows up as the gateway; the port helps to find the
 real address in the gateway's connection table.
+
+#### Allowed devices
+
+So your own phone and computer do not send the message every time, keep a list of allowed
+devices. Set `ALLOWED_DEVICES` (and, for the menu's suggestions, `SEEN_DEVICES`) in
+`host/start.conf` to files inside a directory the container can reach. The menu then has a
+**Devices** tab: the devices seen lately, each with **Allow**, the allowed ones with **Remove**,
+and a field to add one by hand. The file can be edited by hand too: one entry per line, then an
+optional note; lines starting with `#` are comments, and stay when the menu changes the list.
+
+`host/start.sh` passes both paths to `ON_ATTACH` as `CLAUDE_WEB_ALLOWED_DEVICES` and
+`CLAUDE_WEB_SEEN_DEVICES`. The command decides, because only it knows how to recognise a device
+on your network: `host/on-attach.example.sh` uses the Tailscale name, else the MAC address on
+the local network, else the address, skips the message for a listed device, and notes each
+attach in the seen file as `{"time", "entry", "where", "allowed"}` for the menu.
+
+An allowed device is recognised by what the network says about it, so it is a convenience, not
+a security boundary: someone on your network could take an allowed address. Anyone who can open
+the menu can also change the list, but only after an attach that already sent the message.
 
 ### Audit log
 

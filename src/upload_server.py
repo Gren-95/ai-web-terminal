@@ -5,7 +5,6 @@ Listens on a unix socket that only Caddy can reach. The page posts a pasted, dro
 or picked file here; the file is saved under UPLOAD_DIR and its path is returned, which the page
 then types into the terminal for Claude Code to pick up.
 """
-import hashlib
 import json
 import os
 import re
@@ -48,13 +47,34 @@ STATUS_DIR = os.environ.get("STATUS_DIR", "")
 DEFAULT_STATUS_FILE = "_default"
 MAX_STATUS_BYTES = 4096
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
-# Browsers marked as trusted in the menu: attaching from one sends no ON_ATTACH message. One
-# line per device, "<SHA-256 of its key>\t<label>\t<date>"; the key itself is only in the
-# browser's cookie, which the proxy hands to host/start.sh with the login. Empty: off.
-TRUSTED_DEVICES = os.environ.get("TRUSTED_DEVICES", "")
-DEVICE_COOKIE = "claude_web_device"
-DEVICE_KEY = re.compile(r"^[0-9a-f]{64}$")
-DEVICE_COOKIE_DAYS = 400
+
+
+def start_conf_value(name):
+    """A plain NAME=value line of host/start.conf, next to START_SCRIPT, for settings the host
+    side owns; quotes around the value are dropped. Empty when there is none."""
+    if not START_SCRIPT:
+        return ""
+    try:
+        with open(os.path.join(os.path.dirname(START_SCRIPT), "start.conf"), encoding="utf-8") as handle:
+            for line in handle:
+                match = re.match(r"^%s=(.*)$" % name, line.strip())
+                if match:
+                    return match.group(1).strip().strip("'\"")
+    except OSError:
+        pass
+    return ""
+
+
+# Devices that attach without the ON_ATTACH message: one entry per line (a MAC address, an
+# address or a device name, then an optional note), edited in the menu or by hand. The
+# ON_ATTACH command does the matching, as only it knows how to recognise a device, and may
+# write what it saw to SEEN_DEVICES (one JSON object per line), which the menu offers to allow.
+ALLOWED_DEVICES = os.environ.get("ALLOWED_DEVICES") or start_conf_value("ALLOWED_DEVICES")
+SEEN_DEVICES = os.environ.get("SEEN_DEVICES") or start_conf_value("SEEN_DEVICES")
+DEVICE_ENTRY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:_-]{0,63}$")
+MAX_DEVICE_NOTE = 80
+MAX_SEEN_SHOWN = 10
+MAX_SEEN_READ = 64 * 1024
 HOST_NAMESPACES = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"]
 SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 MAX_JSON_BYTES = 1024
@@ -305,36 +325,72 @@ TTYD_VERSION = read_ttyd_version()
 def page_config(user):
     """Settings and facts the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
-            "hasStatus": bool(STATUS_DIR), "canTrust": bool(TRUSTED_DEVICES),
+            "hasStatus": bool(STATUS_DIR), "hasDevices": bool(ALLOWED_DEVICES),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
 
 
-def device_digest(key):
-    return hashlib.sha256(key.encode()).hexdigest()
-
-
-def trusted_lines():
+def allowed_lines():
     try:
-        with open(TRUSTED_DEVICES, encoding="utf-8") as handle:
-            return [line for line in handle.read().splitlines() if line.strip()]
+        with open(ALLOWED_DEVICES, encoding="utf-8") as handle:
+            return handle.read().splitlines()
     except FileNotFoundError:
         return []
 
 
-def write_trusted(lines):
-    """Replaces the list in one step, readable by its owner only."""
-    temporary = TRUSTED_DEVICES + ".new"
+def allowed_entries(lines):
+    """The entries of the list, without comments: (entry, note), entries in lower case."""
+    entries = []
+    for line in lines:
+        words = line.strip().split(None, 1)
+        if words and not words[0].startswith("#"):
+            entries.append((words[0].lower(), words[1].strip() if len(words) > 1 else ""))
+    return entries
+
+
+def write_allowed(lines):
+    """Replaces the list in one step, keeping the file's mode (it is the owner's to edit)."""
+    try:
+        mode = stat.S_IMODE(os.stat(ALLOWED_DEVICES).st_mode)
+    except FileNotFoundError:
+        mode = 0o600
+    temporary = ALLOWED_DEVICES + ".new"
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write("".join(line + "\n" for line in lines))
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, TRUSTED_DEVICES)
+    os.chmod(temporary, mode)
+    os.replace(temporary, ALLOWED_DEVICES)
 
 
-def device_label(user_agent):
-    """A short name for the list, from the browser's description: harmless characters only."""
-    label = re.sub(r"[^A-Za-z0-9 ._()-]", "", user_agent or "")[:60].strip()
-    return label or "browser"
+def clean_note(text):
+    return re.sub(r"[\x00-\x1f\x7f]", " ", str(text or ""))[:MAX_DEVICE_NOTE].strip()
+
+
+def seen_devices(allowed):
+    """The devices ON_ATTACH saw lately, newest first, each once."""
+    if not SEEN_DEVICES:
+        return []
+    try:
+        with open(SEEN_DEVICES, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, handle.tell() - MAX_SEEN_READ))
+            lines = handle.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    shown, known = [], set()
+    for line in reversed(lines):
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        entry = str(item.get("entry") or "").lower() if isinstance(item, dict) else ""
+        if not DEVICE_ENTRY.match(entry) or entry in known:
+            continue
+        known.add(entry)
+        shown.append({"entry": entry, "where": clean_note(item.get("where")), "time": clean_note(item.get("time")),
+                      "allowed": entry in allowed})
+        if len(shown) == MAX_SEEN_SHOWN:
+            break
+    return shown
 
 
 def clean_number(value, low, high):
@@ -567,11 +623,11 @@ class Handler(BaseHTTPRequestHandler):
         if name == "config.json":
             self.send_json(200, page_config((self.headers.get(AUTH_HEADER) or "")[:MAX_LOGGED_TEXT]))
             return
-        if name == "device.json" and TRUSTED_DEVICES:
+        if name == "devices.json" and ALLOWED_DEVICES:
             if not self.headers.get(AUTH_HEADER):
                 self.send_failure(401, "unauthorized", "Sign in again, then retry.")
                 return
-            self.send_json(200, self.device_state())
+            self.send_json(200, self.devices_state())
             return
         if name == "sessions.json" and START_SCRIPT:
             # Names and folders of the sessions: only for a request that came through the proxy.
@@ -649,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         routes = {"/_paste/upload": "upload", "/_paste/sessions/end": "end",
-                  "/_paste/sessions/rename": "rename", "/_paste/device": "device"}
+                  "/_paste/sessions/rename": "rename", "/_paste/devices": "devices"}
         action = routes.get(self.path)
         if action is None:
             self.send_failure(404, "not_found", "Not found.")
@@ -663,69 +719,44 @@ class Handler(BaseHTTPRequestHandler):
             return
         if action == "upload":
             self.receive_upload()
-        elif action == "device":
-            self.change_device()
+        elif action == "devices":
+            self.change_devices()
         else:
             self.change_session(action)
 
-    def device_key(self):
-        """The trusted-device key this browser sent, if it has one of the right form."""
-        for part in (self.headers.get("Cookie") or "").split(";"):
-            name, _, value = part.strip().partition("=")
-            if name == DEVICE_COOKIE and DEVICE_KEY.match(value):
-                return value
-        return None
+    def devices_state(self):
+        entries = allowed_entries(allowed_lines())
+        names = {entry for entry, _ in entries}
+        return {"allowed": [{"entry": entry, "note": note} for entry, note in entries], "seen": seen_devices(names)}
 
-    def device_state(self):
-        key = self.device_key()
-        lines = trusted_lines()
-        trusted = key is not None and any(line.startswith(device_digest(key) + "\t") for line in lines)
-        return {"trusted": trusted, "count": len(lines)}
-
-    def device_cookie(self, value, days):
-        # Secure when the proxy says the page came over HTTPS; never readable by page scripts.
-        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
-        return "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict%s" % (DEVICE_COOKIE, value, days * 86400, secure)
-
-    def change_device(self):
-        """Trust this browser (a new key, its digest written down) or forget it."""
-        if not TRUSTED_DEVICES:
+    def change_devices(self):
+        """Adds an entry to the list of allowed devices, or removes one (comments stay)."""
+        if not ALLOWED_DEVICES:
             self.send_failure(404, "not_found", "Not found.")
             return
         try:
-            body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", "0")), MAX_JSON_BYTES)))
-            wanted = body.get("action")
-        except (ValueError, AttributeError):
-            wanted = None
-        if wanted not in ("trust", "forget"):
-            self.send_failure(400, "bad_request", "Request refused.")
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(min(length, MAX_JSON_BYTES))) if 0 < length <= MAX_JSON_BYTES else None
+        except ValueError:
+            body = None
+        action = body.get("action") if isinstance(body, dict) else None
+        entry = str(body.get("entry") or "").strip().lower() if isinstance(body, dict) else ""
+        if action not in ("add", "remove") or not DEVICE_ENTRY.match(entry):
+            self.send_failure(400, "bad_entry", "A device is a MAC address, an address or a name, without spaces.")
             return
-        key = self.device_key()
-        lines = trusted_lines()
-        if key is not None:
-            lines = [line for line in lines if not line.startswith(device_digest(key) + "\t")]
+        lines = allowed_lines()
+        kept = [line for line in lines if (line.strip().split(None, 1) or [""])[0].lower() != entry]
+        if action == "add":
+            note = clean_note(body.get("note"))
+            kept.append(entry + ("   " + note if note else ""))
         try:
-            if wanted == "trust":
-                key = secrets.token_hex(32)
-                stamp = time.strftime("%Y-%m-%d", time.gmtime())
-                lines.append("%s\t%s\t%s" % (device_digest(key), device_label(self.headers.get("User-Agent")), stamp))
-                cookie = self.device_cookie(key, DEVICE_COOKIE_DAYS)
-            else:
-                cookie = self.device_cookie("", 0)
-            write_trusted(lines)
+            write_allowed(kept)
         except OSError as error:
-            print("trusted devices: %s" % error, file=sys.stderr)
-            self.send_failure(500, "not_saved", "The list of trusted devices could not be saved.")
+            print("allowed devices: %s" % error, file=sys.stderr)
+            self.send_failure(500, "not_saved", "The list of allowed devices could not be saved.")
             return
-        self.audit("trust_device" if wanted == "trust" else "forget_device")
-        body = json.dumps({"trusted": wanted == "trust", "count": len(lines)}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Set-Cookie", cookie)
-        self.end_headers()
-        self.wfile.write(body)
+        self.audit("allow_device" if action == "add" else "disallow_device", entry=entry)
+        self.send_json(200, self.devices_state())
 
     def receive_upload(self):
         try:
