@@ -10,6 +10,13 @@ Every tab attaches to a tmux session on the host. Without an argument that is th
 session. `/?arg=name` opens a session of its own, called `<SESSION>-<name>` in tmux, and
 creates it on first use. Names may contain letters, digits and underscores.
 
+Each device keeps to its own session. The first time a browser opens the plain address, it takes
+the default session, unless another device is attached to it right then: it starts a session of
+its own instead, named after the kind of device (`phone`, `tablet`, `desktop`, then `phone2` and
+so on), so two devices never share one screen by surprise. From then on the plain address opens
+that session again on that device. Opening a session by its address, or choosing one in the
+Sessions tab, makes it the device's session.
+
 - The Sessions tab of the menu lists the running sessions with their working directory
   and last activity, opens or creates one, and can rename or end them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.

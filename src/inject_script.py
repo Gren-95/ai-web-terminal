@@ -27,7 +27,9 @@ HEAD_TAGS = (
     '<link rel="apple-touch-icon" href="/_paste/icon-180.png">'
     '<meta name="mobile-web-app-capable" content="yes">'
     '<meta name="theme-color" content="#111111">'
-    # Must run before ttyd's own script in the body opens the websocket.
+    # Must run before ttyd's own script in the body opens the websocket: which session this
+    # device opens, then the websocket wrapper.
+    '<script src="/_paste/device-session.js?v=' + VERSION + '"></script>'
     '<script src="/_paste/socket.js?v=' + VERSION + '"></script>'
 )
 # If the page scripts did not load (the upload endpoint was still starting when the page

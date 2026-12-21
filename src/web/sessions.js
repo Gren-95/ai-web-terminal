@@ -68,6 +68,11 @@
       var name = document.createElement('span');
       var detail = document.createElement('span');
       link.href = sessionUrl(session.name);
+      // The device keeps to the session chosen here (device-session.js); the default one has
+      // no name in its address, so it is noted before leaving.
+      link.addEventListener('click', function () {
+        window.localStorage.setItem('claude-web-device-session', session.name);
+      });
       name.className = 'cw-session-name';
       name.textContent = label;
       detail.className = 'cw-session-detail';
@@ -135,6 +140,7 @@
     form.appendChild(open);
     form.addEventListener('submit', function (event) {
       event.preventDefault();
+      window.localStorage.setItem('claude-web-device-session', input.value);
       window.location.assign(sessionUrl(input.value));
     });
 
