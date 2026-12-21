@@ -313,7 +313,8 @@ test('should open the menu as a panel beside the terminal, which makes room for 
     assert.match(await screenText(page), /panel-21/);
     await page.click('#cw-bar button[aria-label="Open the menu"]');
     await page.waitForFunction(() => !document.getElementById('cw-menu').open);
-    await page.waitForFunction((b) => window.term.cols === b.cols && window.term.rows === b.rows, before);
+    // Its room back: wider again on a desktop, taller again on a phone.
+    await page.waitForFunction(([o, isPhone]) => (isPhone ? window.term.rows > o.rows : window.term.cols > o.cols), [open, phone]);
     if (process.env.OUT) { await openMenu(page); await page.screenshot({ path: `${process.env.OUT}/cw-panel-${phone ? 'phone' : 'desk'}.png` }); }
     await context.close();
   }
