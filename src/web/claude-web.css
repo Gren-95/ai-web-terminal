@@ -940,6 +940,83 @@ dialog.cw-dialog:focus {
   }
 }
 
+/* ---- The text box at the bottom of a phone's screen (compose.js) ---- */
+#cw-compose {
+  display: none;
+}
+
+@media (pointer: coarse), (max-width: 480px) {
+  /* Last on the page, below the tool bar too when that is at the bottom. */
+  #cw-compose {
+    position: relative;
+    z-index: 5;
+    order: 1;
+    flex: 0 0 auto;
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    padding: 6px 8px;
+    background: var(--cw-bar);
+    border-top: 1px solid var(--cw-line);
+  }
+
+  /* The menu panel takes the bottom while it is open. */
+  body.cw-panel #cw-compose {
+    display: none;
+  }
+
+  /* 16px letters: with smaller ones iPhones zoom the page in on focus. */
+  #cw-compose-text {
+    flex: 1 1 auto;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 40px;
+    max-height: calc(var(--cw-viewport-height, 100vh) * 0.3);
+    margin: 0;
+    padding: 8px 12px;
+    resize: none;
+    border: 1px solid var(--cw-border);
+    border-radius: 10px;
+    background: var(--cw-field);
+    color: var(--cw-text);
+    font: 16px/1.4 system-ui, sans-serif;
+  }
+
+  #cw-compose-text::placeholder {
+    color: var(--cw-muted);
+    opacity: 1;
+  }
+
+  #cw-compose-text:focus {
+    outline: 2px solid var(--cw-on-edge);
+    outline-offset: -1px;
+  }
+
+  #cw-compose button {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--cw-on-edge);
+    color: var(--cw-page);
+    cursor: pointer;
+  }
+
+  #cw-compose button .cw-icon {
+    margin: 0;
+  }
+
+  #cw-compose button:focus-visible {
+    outline: 2px solid var(--cw-focus);
+    outline-offset: 2px;
+  }
+}
+
 /* ---- The Devices tab (devices.js) ---- */
 .cw-device-intro {
   margin: 0 0 8px;
