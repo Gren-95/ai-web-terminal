@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { STATUS_DIR, closeMenu, menuEntry, openBrowser, openMenu, openPage, pageReady, showKeys } from './helpers.mjs';
+import { STATUS_DIR, closeMenu, menuEntry, openBrowser, openMenu, openPage, pageReady, showKeys, typeLine, waitForScreen } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -135,4 +135,21 @@ test('should show a usage window whose reset time has passed as started again', 
   assert.equal(usage.value, '4%');
   assert.match(usage.title, /5-hour limit: 0% used, reset since/);
   await context.close();
+});
+
+test('should type /usage into the terminal when the meters are pressed', async () => {
+  saveStatus('meters_g', { context: 30, fiveHour: 10 });
+  for (const phone of [false, true]) {
+    const { page, context } = await openPage(browser, { phone, path: '/?arg=meters_g' });
+    await page.waitForFunction(() => document.querySelector('#cw-meters .cw-meter-value')?.textContent === '30%');
+    const button = page.getByRole('button', { name: 'Context window used 30%, Usage limit used 10%' });
+    assert.equal(await button.getAttribute('aria-describedby'), 'cw-meters-hint');
+    // cat repeats each line it gets, so the line shows twice once the Enter has gone too.
+    await typeLine(page, 'cat', { returns: false });
+    await page.waitForTimeout(300);
+    await button.click();
+    await waitForScreen(page, /^\/usage\n\/usage$/m);
+    await page.keyboard.press('Control+C');
+    await context.close();
+  }
 });

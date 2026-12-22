@@ -263,6 +263,28 @@ body {
   opacity: 0.5;
 }
 
+/* The meters are one button; the tool bar's own button look would make it too big. */
+#cw-bar button#cw-meters {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 4px;
+  font-size: 11px;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+#cw-bar button#cw-meters[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  #cw-bar button#cw-meters:hover {
+    background: var(--cw-control);
+  }
+}
+
 /* The key buttons open sideways from the Keys button. If they do not fit, this part
    scrolls; Menu, Keys and File stay where they are. */
 #cw-keys {
