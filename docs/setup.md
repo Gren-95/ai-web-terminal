@@ -7,7 +7,8 @@ Install the container and put it behind a reverse proxy with a login.
 ## Requirements
 
 - Linux host with Docker, systemd and tmux
-- Claude Code installed and logged in for root on the host
+- At least one terminal AI agent installed and signed in for root on the host (Claude Code,
+  Codex CLI, Gemini CLI...; the page lists them all with their install commands)
 - A reverse proxy with forward auth that sets a `Remote-User` header
 
 ## Setup

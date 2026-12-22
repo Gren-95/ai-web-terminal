@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code status line command for claude-web-terminal.
+"""Claude Code status line command for ai-web-terminal.
 
 Claude Code pipes a JSON description of the session to this script after every reply.
 The script saves the context window and usage limit numbers to a small file per tmux
