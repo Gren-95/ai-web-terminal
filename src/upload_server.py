@@ -783,6 +783,16 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return os.path.join(folder, name)
 
+    def discard_body(self):
+        """Takes a small refused body off the wire before answering: a client still sending it
+        would otherwise find the connection closed (a broken pipe) instead of reading the answer."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return
+        if 0 < length <= MAX_DRAINED_BYTES:
+            self.rfile.read(length)
+
     def read_json_body(self):
         """The request body as a dict, or None (error already sent) if it is not usable."""
         try:
@@ -833,13 +843,16 @@ class Handler(BaseHTTPRequestHandler):
                   "/_paste/sessions/new": "new", "/_paste/agents": "agents"}
         action = routes.get(self.path)
         if action is None:
+            self.discard_body()
             self.send_failure(404, "not_found", "Not found.")
             return
         if not self.headers.get(AUTH_HEADER):
+            self.discard_body()
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
             return
         if self.headers.get("Origin") != ALLOWED_ORIGIN:
             self.audit("denied", what=action, origin=self.headers.get("Origin", ""))
+            self.discard_body()
             self.send_failure(403, "bad_origin", "Request refused.")
             return
         if action == "upload":
