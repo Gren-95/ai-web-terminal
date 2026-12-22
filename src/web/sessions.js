@@ -8,6 +8,9 @@
   var DEFAULT_LABEL = 'default';
   var currentName = new URLSearchParams(window.location.search).get('arg') || '';
   var list = null;
+  var listed = [];
+  var agents = null;
+  var agentChoice = null;
 
   function sessionUrl(name) {
     return name ? '/?arg=' + encodeURIComponent(name) : '/';
@@ -26,10 +29,16 @@
     return 'active ' + Math.round(seconds / 86400) + ' days ago';
   }
 
+  function agentName(id) {
+    var agent = agents && agents.agents.filter(function (one) { return one.id === id; })[0];
+    return agent ? agent.name : '';
+  }
+
   function describe(session) {
     var tabs = session.attached === 1 ? '1 tab' : session.attached + ' tabs';
     var age = describeAge(Date.now() / 1000 - session.activity);
-    return tabs + ' attached, ' + age + ', in ' + session.path;
+    var agent = agents ? agentName(session.agent || 'claude') + ', ' : '';
+    return agent + tabs + ' attached, ' + age + ', in ' + session.path;
   }
 
   async function change(action, body, doneText) {
@@ -60,6 +69,7 @@
   }
 
   function showSessions(sessions) {
+    listed = sessions;
     list.textContent = '';
     sessions.forEach(function (session) {
       var label = session.name || DEFAULT_LABEL;
@@ -116,6 +126,40 @@
     }
   }
 
+  async function startWith(name, agent) {
+    try {
+      var response = await fetch('/_paste/sessions/new', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, agent: agent }),
+        credentials: 'same-origin'
+      });
+      var result = await response.json();
+      if (!result.success) {
+        window.claudeWeb.showNotice(result.error.message, true);
+      }
+      return result.success;
+    } catch (error) {
+      window.claudeWeb.showNotice('Could not reach the server. Reload the page and try again.', true);
+      return false;
+    }
+  }
+
+  // The agents chosen for this server, the default first; the choice shows with two or more.
+  function offerAgents(result) {
+    agents = result;
+    var chosen = window.claudeWeb.agents.chosen(result);
+    var select = agentChoice.querySelector('select');
+    select.textContent = '';
+    chosen.forEach(function (agent, index) {
+      var option = document.createElement('option');
+      option.value = agent.id;
+      option.textContent = agent.name + (index === 0 ? ' (default)' : '');
+      select.appendChild(option);
+    });
+    agentChoice.hidden = chosen.length < 2;
+  }
+
   function buildPanel(panel) {
     var content = document.createElement('div');
     content.id = 'cw-sessions';
@@ -136,12 +180,28 @@
     open.type = 'submit';
     open.appendChild(window.claudeWeb.icon('sessions'));
     open.appendChild(document.createTextNode(' Open'));
+    agentChoice = document.createElement('label');
+    agentChoice.hidden = true;
+    agentChoice.textContent = 'Agent';
+    var select = document.createElement('select');
+    select.name = 'agent';
+    agentChoice.appendChild(select);
     form.appendChild(label);
+    form.appendChild(agentChoice);
     form.appendChild(open);
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
       event.preventDefault();
-      window.localStorage.setItem('claude-web-device-session', input.value);
-      window.location.assign(sessionUrl(input.value));
+      var name = input.value;
+      var isRunning = listed.some(function (session) { return session.name === name; });
+      // A new session with another agent than the default is started first; any other one
+      // starts when it is opened.
+      if (!agentChoice.hidden && !isRunning && select.selectedIndex > 0) {
+        if (!await startWith(name, select.value)) {
+          return;
+        }
+      }
+      window.localStorage.setItem('claude-web-device-session', name);
+      window.location.assign(sessionUrl(name));
     });
 
     content.appendChild(list);
@@ -154,7 +214,12 @@
       return;
     }
     buildPanel(window.claudeWeb.menu.addTab({
-      id: 'sessions', label: 'Sessions', icon: 'sessions', order: 1, onShow: refresh
+      id: 'sessions', label: 'Sessions', icon: 'sessions', order: 1, onShow: function () {
+        // Agents chosen since are offered too.
+        window.claudeWeb.agents.whenLoaded(offerAgents);
+        refresh();
+      }
     }));
+    window.claudeWeb.agents.whenLoaded(offerAgents);
   });
 })();

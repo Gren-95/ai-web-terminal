@@ -82,6 +82,32 @@ SESSION_NAME = re.compile(r"^[A-Za-z0-9_]{0,32}$")
 MAX_JSON_BYTES = 1024
 MAX_DRAINED_BYTES = 64 * 1024
 LIST_TIMEOUT_SECONDS = 5
+# The terminal AI agents a session can run, in the order the page offers them. The ids and the
+# commands that start them are in host/start.sh (KNOWN_AGENTS); keep the two lists in step.
+# usage: what to type in a session to see its usage or limits (None: it has nothing for it).
+AGENTS = [
+    {"id": "claude", "name": "Claude Code", "maker": "Anthropic", "usage": "/usage",
+     "install": "curl -fsSL https://claude.ai/install.sh | bash"},
+    {"id": "codex", "name": "Codex CLI", "maker": "OpenAI", "usage": "/status",
+     "install": "npm install -g @openai/codex"},
+    {"id": "gemini", "name": "Gemini CLI", "maker": "Google", "usage": "/stats",
+     "install": "npm install -g @google/gemini-cli"},
+    {"id": "copilot", "name": "Copilot CLI", "maker": "GitHub", "usage": "/usage",
+     "install": "npm install -g @github/copilot"},
+    {"id": "opencode", "name": "OpenCode", "maker": "Anomaly", "usage": "/stats",
+     "install": "curl -fsSL https://opencode.ai/v2/install | bash"},
+    {"id": "qwen", "name": "Qwen Code", "maker": "Alibaba", "usage": "/stats",
+     "install": "npm install -g @qwen-code/qwen-code@latest"},
+    {"id": "grok", "name": "Grok Build", "maker": "xAI", "usage": "/usage",
+     "install": "curl -fsSL https://x.ai/cli/unified/install.sh | bash"},
+    {"id": "amp", "name": "Amp", "maker": "Sourcegraph", "usage": None,
+     "install": "curl -fsSL https://ampcode.com/install.sh | bash"},
+    {"id": "crush", "name": "Crush", "maker": "Charm", "usage": None,
+     "install": "npm install -g @charmland/crush"},
+    {"id": "aider", "name": "Aider", "maker": "Aider", "usage": "/tokens",
+     "install": "python -m pip install aider-install && aider-install"},
+]
+AGENT_IDS = [agent["id"] for agent in AGENTS]
 MAX_LISTED_ENTRIES = 2000
 MAX_ZIP_BYTES = int(os.environ.get("MAX_ZIP_MB", "2048")) * 1024 * 1024
 MAX_ZIP_FILES = 20000
@@ -328,6 +354,7 @@ def page_config(user):
     """Settings and facts the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
             "hasStatus": bool(STATUS_DIR), "hasDevices": bool(ALLOWED_DEVICES),
+            "hasAgents": bool(START_SCRIPT),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
 
 
@@ -454,11 +481,30 @@ def list_sessions():
         fields = line.split("\t", 3)
         if len(fields) != 4:
             continue
-        name, attached, activity, path = fields
+        name, attached, activity, rest = fields
+        # The agent is last, after the folder: an id never holds a tab, a folder may. A session
+        # started before agents were known has none.
+        path, _, agent = rest.rpartition("\t") if "\t" in rest else (rest, "", "")
         if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit():
-            sessions.append({"name": name, "attached": int(attached),
-                             "activity": int(activity), "path": path})
+            sessions.append({"name": name, "attached": int(attached), "activity": int(activity),
+                             "path": path, "agent": agent if agent in AGENT_IDS else None})
     return sessions
+
+
+def list_agents():
+    """The known agents, whether each is installed on the host, and their place among the ones
+    chosen for this server (1 is the default, 0 not chosen)."""
+    result = run_start_script("--agents")
+    found = {}
+    for line in result.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) == 3 and fields[0] in AGENT_IDS and fields[2].isdigit():
+            found[fields[0]] = (fields[1] == "1", int(fields[2]))
+    agents = []
+    for agent in AGENTS:
+        installed, place = found.get(agent["id"], (False, 0))
+        agents.append(dict(agent, installed=installed, place=place))
+    return {"success": True, "agents": agents, "isSetUp": any(agent["place"] for agent in agents)}
 
 
 def run_start_script(*arguments):
@@ -612,6 +658,57 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_json(200, {"success": True, "sessions": sessions})
 
+    def send_agents(self):
+        try:
+            self.send_json(200, list_agents())
+        except (subprocess.SubprocessError, OSError) as error:
+            print("agent list failed: %r" % error, file=sys.stderr, flush=True)
+            self.send_failure(500, "list_failed", "Could not list the agents. Please try again.")
+
+    def choose_agents(self):
+        """Saves the agents chosen for this server, in order: the first is the default."""
+        body = self.read_json_body()
+        if body is None:
+            return
+        chosen = body.get("chosen")
+        is_valid = (isinstance(chosen, list) and 0 < len(chosen) <= len(AGENT_IDS)
+                    and all(agent in AGENT_IDS for agent in chosen) and len(set(chosen)) == len(chosen))
+        if not START_SCRIPT or not is_valid:
+            self.send_failure(400, "bad_agents", "Choose at least one of the agents listed.")
+            return
+        try:
+            run_start_script("--choose", *chosen)
+        except (subprocess.SubprocessError, OSError) as error:
+            print("choosing agents failed: %r" % error, file=sys.stderr, flush=True)
+            self.send_failure(500, "not_saved", "The choice could not be saved. Please try again.")
+            return
+        self.audit("choose_agents", agents=",".join(chosen))
+        self.send_agents()
+
+    def new_session(self):
+        """Starts a session that runs the given agent; the page opens it next."""
+        body = self.read_json_body()
+        if body is None:
+            return
+        name = body.get("name")
+        agent = body.get("agent")
+        if not START_SCRIPT or not (isinstance(name, str) and name and SESSION_NAME.match(name)):
+            self.send_failure(400, "bad_name", "Session names may only contain letters, digits "
+                              "and underscores, at most 32.")
+            return
+        if agent not in AGENT_IDS:
+            self.send_failure(400, "bad_agent", "Choose one of the agents listed.")
+            return
+        try:
+            run_start_script("--new", name, agent)
+        except (subprocess.SubprocessError, OSError) as error:
+            print("new session failed: %r" % error, file=sys.stderr, flush=True)
+            self.send_failure(409, "session_failed", "The session could not be started. The name "
+                              "may be taken, or the agent not chosen for this server.")
+            return
+        self.audit("session_new", session=name, agent=agent)
+        self.send_json(200, {"success": True})
+
     def do_HEAD(self):
         url = urllib.parse.urlsplit(self.path)
         if url.path == URL_PREFIX + "get":
@@ -649,6 +746,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_failure(401, "unauthorized", "Sign in again, then retry.")
                 return
             self.send_json(200, self.devices_state())
+            return
+        if name == "agents.json" and START_SCRIPT:
+            if not self.headers.get(AUTH_HEADER):
+                self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+                return
+            self.send_agents()
             return
         if name == "sessions.json" and START_SCRIPT:
             # Names and folders of the sessions: only for a request that came through the proxy.
@@ -726,7 +829,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         routes = {"/_paste/upload": "upload", "/_paste/sessions/end": "end",
-                  "/_paste/sessions/rename": "rename", "/_paste/devices": "devices"}
+                  "/_paste/sessions/rename": "rename", "/_paste/devices": "devices",
+                  "/_paste/sessions/new": "new", "/_paste/agents": "agents"}
         action = routes.get(self.path)
         if action is None:
             self.send_failure(404, "not_found", "Not found.")
@@ -742,6 +846,10 @@ class Handler(BaseHTTPRequestHandler):
             self.receive_upload()
         elif action == "devices":
             self.change_devices()
+        elif action == "agents":
+            self.choose_agents()
+        elif action == "new":
+            self.new_session()
         else:
             self.change_session(action)
 

@@ -65,8 +65,8 @@
   });
   document.body.appendChild(dialog);
 
-  function openPanel() {
-    showTab('settings');
+  function openPanel(tabId) {
+    showTab(tabId || 'settings');
     document.body.classList.add('cw-panel');
     dialog.show();
     refit();
@@ -285,6 +285,8 @@
     addToggle: addToggle,
     addChoice: addChoice,
     addSegmented: addSegmented,
-    close: function () { dialog.close(); }
+    close: function () { dialog.close(); },
+    // Opens the panel on the tab with that id (Settings without one).
+    open: function (tabId) { openPanel(tabId); }
   };
 })();

@@ -8,6 +8,10 @@
 #                                    and working directory, tab separated, per session
 #        start.sh --kill name        end a session
 #        start.sh --rename old new   rename a session
+#        start.sh --new name agent   start a session running that agent (not attached)
+#        start.sh --agents           print id, installed (1/0) and place among the chosen (1 the
+#                                    default, 0 not chosen) per known agent
+#        start.sh --choose id...     save the agents chosen for this server, the first the default
 #
 # The name comes from the page URL (?arg=name), so it is checked before use.
 # Settings: copy start.conf.example to start.conf next to this script (host/).
@@ -39,6 +43,7 @@ ON_ATTACH=
 AUDIT_LOG=
 STATUS_DIR=
 STATUSLINE_NEXT=
+AGENTS_FILE="$(dirname "$0")/agents"
 CONF="$(dirname "$0")/start.conf"
 [ -f "$CONF" ] && . "$CONF"
 
@@ -62,6 +67,43 @@ check_name() {
 	fi
 }
 
+# The terminal AI agents a session can run: id and the command that starts it. In start.conf,
+# AGENT_COMMAND_<id> replaces the command (options, a full path). The ids, names and usage
+# commands the page shows are in src/upload_server.py (AGENTS); keep the two lists in step.
+KNOWN_AGENTS="claude codex gemini copilot opencode qwen grok amp crush aider"
+
+is_known_agent() {
+	case " $KNOWN_AGENTS " in
+		*" $1 "*) [ -n "$1" ] ;;
+		*) return 1 ;;
+	esac
+}
+
+# Only for a known id: it becomes part of a variable name.
+agent_command() {
+	eval "override=\${AGENT_COMMAND_$1:-}"
+	if [ -n "$override" ]; then
+		printf '%s' "$override"
+		return
+	fi
+	# Each agent starts with a command named as its id.
+	printf '%s' "$1"
+}
+
+# The agents chosen for this server (AGENTS_FILE, one id per line), the first one the default.
+chosen_agents() {
+	[ -f "$AGENTS_FILE" ] || return 0
+	while read -r id _; do
+		is_known_agent "$id" && printf '%s\n' "$id"
+	done < "$AGENTS_FILE"
+}
+
+# Until agents are chosen, a session runs Claude Code, as it always did.
+default_agent() {
+	first=$(chosen_agents | head -n 1)
+	printf '%s' "${first:-claude}"
+}
+
 # tmux name of a session: the default one has no suffix.
 full_name() {
 	if [ -n "$1" ]; then
@@ -82,14 +124,44 @@ esac
 
 case "$1" in
 	--list)
-		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	#{session_path}' 2>/dev/null |
-			while IFS='	' read -r name attached activity path; do
+		# The agent comes last: a path could hold a tab, an agent id cannot. It is read with an
+		# "a" in front: read joins tabs as it does spaces, so an empty field would vanish.
+		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	a#{@agent}	#{session_path}' 2>/dev/null |
+			while IFS='	' read -r name attached activity agent path; do
+				agent=${agent#a}
 				case "$name" in
-					"$SESSION") printf '\t%s\t%s\t%s\n' "$attached" "$activity" "$path" ;;
-					"$SESSION"-*) printf '%s\t%s\t%s\t%s\n' "${name#"$SESSION"-}" "$attached" "$activity" "$path" ;;
+					"$SESSION") printf '\t%s\t%s\t%s\t%s\n' "$attached" "$activity" "$path" "$agent" ;;
+					"$SESSION"-*) printf '%s\t%s\t%s\t%s\t%s\n' "${name#"$SESSION"-}" "$attached" "$activity" "$path" "$agent" ;;
 				esac
 			done
 		exit 0
+		;;
+	--agents)
+		chosen=$(chosen_agents)
+		for id in $KNOWN_AGENTS; do
+			program=$(agent_command "$id")
+			installed=0
+			command -v "${program%% *}" >/dev/null 2>&1 && installed=1
+			# Its place among the chosen ones: 1 is the default, 0 not chosen.
+			place=$(printf '%s\n' "$chosen" | grep -n -x -m 1 "$id" | cut -d: -f1)
+			printf '%s\t%s\t%s\n' "$id" "$installed" "${place:-0}"
+		done
+		exit 0
+		;;
+	--choose)
+		shift
+		if [ "$#" -eq 0 ]; then
+			echo "Choose at least one agent."
+			exit 1
+		fi
+		for id in "$@"; do
+			if ! is_known_agent "$id"; then
+				echo "Unknown agent: $(printf '%s' "$id" | tr -cd 'a-z0-9' | cut -c1-20)"
+				exit 1
+			fi
+		done
+		printf '%s\n' "$@" > "$AGENTS_FILE.new" && mv "$AGENTS_FILE.new" "$AGENTS_FILE"
+		exit
 		;;
 	--kill)
 		check_name "$2"
@@ -111,9 +183,22 @@ case "$1" in
 		;;
 esac
 
+SCOPE="$SESSION-tmux"
+AGENT=
+NEW_ONLY=
+if [ "$1" = "--new" ]; then
+	NEW_ONLY=yes
+	AGENT="$3"
+	# A session that runs an agent nobody chose here is not started (any known one until a
+	# choice is saved).
+	if ! is_known_agent "$AGENT" || { [ -n "$(chosen_agents)" ] && ! chosen_agents | grep -qx "$AGENT"; }; then
+		echo "That agent is not one chosen for this server."
+		exit 1
+	fi
+	shift
+fi
 NAME="$1"
 check_name "$NAME"
-SCOPE="$SESSION-tmux"
 if [ -n "$NAME" ]; then
 	# NAME is safe to use in a variable name: it passed the check above.
 	eval "NAMED_WORKDIR=\${WORKDIR_$NAME:-}"
@@ -123,16 +208,25 @@ fi
 cd "$WORKDIR" || exit 1
 # "=" makes tmux match the name exactly; without it "claude-web" would also match
 # "claude-web-blog".
-if ! tmux has-session -t "=$SESSION" 2>/dev/null; then
-	# When Claude exits, leave a root shell in the window instead of closing it.
-	CMD="claude; exec $SHELL -l"
+if tmux has-session -t "=$SESSION" 2>/dev/null; then
+	if [ -n "$AGENT" ]; then
+		echo "A session with that name already exists."
+		exit 1
+	fi
+else
+	AGENT="${AGENT:-$(default_agent)}"
+	# When the agent exits, leave a root shell in the window instead of closing it.
+	CMD="$(agent_command "$AGENT"); exec $SHELL -l"
 	# The first session starts the tmux server inside the scope; later ones join it.
 	systemd-run --scope --quiet --collect --unit "$SCOPE" \
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD" 2>/dev/null ||
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD"
+	tmux set-option -t "=$SESSION:" @agent "$AGENT"
 	tmux set-option -t "=$SESSION:" mouse on
 	tmux set-option -t "=$SESSION:" history-limit 50000
 fi
+# --new only starts the session; the page then opens it.
+[ -z "$NEW_ONLY" ] || exit 0
 if [ -n "$AUDIT_LOG" ]; then
 	# Same file and line format as the upload server. The login name comes from a
 	# request header, so only harmless characters are kept.

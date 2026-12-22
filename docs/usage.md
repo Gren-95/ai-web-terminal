@@ -21,8 +21,28 @@ Sessions tab, makes it the device's session.
   and last activity, opens or creates one, and can rename or end them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
-- Closing a tab never ends a session. End one by leaving Claude and the shell, or with
+- Closing a tab never ends a session. End one by leaving the agent and the shell, or with
   `tmux kill-session -t <name>`.
+
+## Agents
+
+A session runs a terminal AI agent: Claude Code, Codex CLI, Gemini CLI, Copilot CLI, OpenCode,
+Qwen Code, Grok Build, Amp, Crush or Aider. When the agent exits, a shell is left in its place.
+
+- The first time the page opens, before any agent is chosen, the menu opens on its Agents tab.
+  It lists every agent, whether it is installed on the host, and for one that is not, the command
+  that installs it (copy it into a session). Tick the agents this server should offer and pick
+  the default. Until a choice is saved, sessions run Claude Code.
+- New sessions start the default agent. With two or more chosen, the Sessions tab has an Agent
+  choice next to the new session name, and the session list says which agent each one runs.
+- A session keeps its agent; changing the choice affects only sessions started afterwards.
+- The choice is saved on the host in `host/agents` (`AGENTS_FILE` in `host/start.conf`), one id
+  per line, the default first.
+- An agent starts with the command named as its id (`codex`, `gemini`...), found in `PATH` and
+  `EXTRA_PATH`. `AGENT_COMMAND_<id>` in `host/start.conf` replaces it, for options or a full path.
+- The meters (below) come from Claude Code only. A press on them types the usage command of the
+  session's agent: `/usage` in Claude Code, Copilot CLI and Grok Build, `/status` in Codex CLI,
+  `/stats` in Gemini CLI, Qwen Code and OpenCode, `/tokens` in Aider. Amp and Crush have none.
 
 ## Context and usage meters
 
@@ -30,7 +50,7 @@ Two small meters in the tool bar show how full Claude Code's context window is (
 how much of the plan's usage limit is spent: `5h` or `7d`, whichever limit is closer to
 full. Each has a bar and the number; the bar turns amber from 70% and red from 90%. Hover
 for the details: model, reset times, and when the numbers were last updated. A press on the
-meters types `/usage` and Enter into the terminal, for Claude Code's own full view.
+meters types `/usage` and Enter into the terminal, for the agent's own full view (see Agents).
 
 The numbers come from Claude Code itself, through its status line feature:
 

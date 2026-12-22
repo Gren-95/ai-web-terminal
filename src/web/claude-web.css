@@ -790,6 +790,98 @@ dialog.cw-dialog:focus {
   flex: 1 1 10rem;
 }
 
+/* ---- Agents tab (agents.js) -------------------------------------------------------- */
+
+.cw-agents-intro {
+  margin: 0 0 12px;
+  color: var(--cw-muted);
+}
+
+#cw-agents ul {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.cw-agent {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--cw-line);
+}
+
+.cw-agent-use {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.cw-agent input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--cw-link);
+}
+
+.cw-agent-name,
+.cw-agent-detail {
+  display: block;
+}
+
+.cw-agent-detail {
+  color: var(--cw-muted);
+  font-size: 13px;
+}
+
+.cw-agent-default {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--cw-muted);
+  font-size: 13px;
+}
+
+.cw-agent-default:has(input:disabled) {
+  opacity: 0.4;
+}
+
+/* Not installed: the command that installs it, to copy into a session. */
+.cw-agent-install {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 28px;
+}
+
+.cw-agent-install code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--cw-field);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+
+.cw-agent-install button {
+  flex: 0 0 auto;
+  min-width: 40px;
+}
+
+#cw-sessions select {
+  min-height: 36px;
+}
+
+#cw-sessions label[hidden] {
+  display: none;
+}
+
 /* ---- Files tab -------------------------------------------------------------------- */
 
 #cw-files .cw-files-path {

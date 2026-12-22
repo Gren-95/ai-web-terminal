@@ -246,16 +246,22 @@ class SessionListTest(unittest.TestCase):
         return sessions, run
 
     def test_should_parse_default_and_named_sessions(self):
-        sessions, run = self.run_with_output("\t1\t1700000000\t/srv\nblog\t0\t1700000100\t/srv/my blog\n")
+        sessions, run = self.run_with_output(
+            "\t1\t1700000000\t/srv\tclaude\nblog\t0\t1700000100\t/srv/my\tblog\tcodex\nold\t0\t5\t/x\t\n")
         self.assertEqual(sessions, [
-            {"name": "", "attached": 1, "activity": 1700000000, "path": "/srv"},
-            {"name": "blog", "attached": 0, "activity": 1700000100, "path": "/srv/my blog"}])
+            {"name": "", "attached": 1, "activity": 1700000000, "path": "/srv", "agent": "claude"},
+            {"name": "blog", "attached": 0, "activity": 1700000100, "path": "/srv/my\tblog", "agent": "codex"},
+            {"name": "old", "attached": 0, "activity": 5, "path": "/x", "agent": None}])
         self.assertEqual(run.call_args[0][0][-2:], ["/srv/claude-web/start.sh", "--list"])
 
     def test_should_skip_lines_with_unexpected_names_or_counts(self):
         sessions, _ = self.run_with_output(
             "bad name\t1\t1\t/\n<script>\t0\t1\t/\nok\tmany\t1\t/\nshort\t1\nfine\t2\t5\t/x\n")
-        self.assertEqual(sessions, [{"name": "fine", "attached": 2, "activity": 5, "path": "/x"}])
+        self.assertEqual(sessions, [{"name": "fine", "attached": 2, "activity": 5, "path": "/x", "agent": None}])
+
+    def test_should_take_only_known_agents(self):
+        sessions, _ = self.run_with_output("a\t0\t1\t/x\t$(reboot)\n")
+        self.assertEqual(sessions[0]["agent"], None)
 
     def test_should_return_empty_list_when_no_sessions(self):
         sessions, _ = self.run_with_output("")
@@ -534,6 +540,62 @@ class HttpTest(unittest.TestCase):
                                        headers={"Remote-User": "tester", "Origin": "https://evil.example"})
             self.assertEqual(status, 403)
             run.assert_not_called()
+
+    def test_should_list_agents_with_install_state_and_order(self):
+        output = "claude\t1\t2\ncodex\t1\t1\ngemini\t0\t0\nnope\t1\t3\n"
+        finished = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished) as run:
+            response, data = self.request("GET", "/_paste/agents.json", headers={"Remote-User": "tester"})
+        result = json.loads(data)
+        self.assertEqual(response.status, 200)
+        self.assertEqual(run.call_args[0][0][-1], "--agents")
+        self.assertTrue(result["isSetUp"])
+        by_id = {agent["id"]: agent for agent in result["agents"]}
+        self.assertEqual([agent["id"] for agent in result["agents"]], upload_server.AGENT_IDS)
+        self.assertEqual((by_id["codex"]["place"], by_id["claude"]["place"], by_id["gemini"]["place"]), (1, 2, 0))
+        self.assertEqual((by_id["gemini"]["installed"], by_id["claude"]["usage"]), (False, "/usage"))
+        response, _ = self.request("GET", "/_paste/agents.json")
+        self.assertEqual(response.status, 401)
+
+    def test_should_report_not_set_up_when_nothing_is_chosen(self):
+        finished = subprocess.CompletedProcess([], 0, stdout="claude\t1\t0\n", stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished):
+            _, data = self.request("GET", "/_paste/agents.json", headers={"Remote-User": "tester"})
+        self.assertFalse(json.loads(data)["isSetUp"])
+
+    def test_should_save_chosen_agents_in_order_and_refuse_others(self):
+        finished = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished) as run:
+            status, _ = self.post_json("/_paste/agents", {"chosen": ["codex", "claude"]})
+            self.assertEqual(status, 200)
+            self.assertIn(["--choose", "codex", "claude"], [call[0][0][-3:] for call in run.call_args_list])
+        with mock.patch.object(upload_server.subprocess, "run") as run:
+            for body in ({"chosen": []}, {"chosen": ["claude", "claude"]}, {"chosen": ["$(id)"]},
+                         {"chosen": "claude"}, {"chosen": ["--list"]}, {}):
+                status, result = self.post_json("/_paste/agents", body)
+                self.assertEqual((status, result["error"]["code"]), (400, "bad_agents"), body)
+            status, _ = self.post_json("/_paste/agents", {"chosen": ["claude"]}, headers={"Origin": ORIGIN})
+            self.assertEqual(status, 401)
+            run.assert_not_called()
+
+    def test_should_start_a_session_with_a_known_agent_only(self):
+        finished = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(upload_server.subprocess, "run", return_value=finished) as run:
+            status, result = self.post_json("/_paste/sessions/new", {"name": "work", "agent": "gemini"})
+            self.assertEqual((status, result), (200, {"success": True}))
+            self.assertEqual(run.call_args[0][0][-3:], ["--new", "work", "gemini"])
+        with mock.patch.object(upload_server.subprocess, "run") as run:
+            for body, code in (({"name": "work", "agent": "sh"}, "bad_agent"),
+                               ({"name": "work", "agent": None}, "bad_agent"),
+                               ({"name": "", "agent": "claude"}, "bad_name"),
+                               ({"name": "a b", "agent": "claude"}, "bad_name")):
+                status, result = self.post_json("/_paste/sessions/new", body)
+                self.assertEqual((status, result["error"]["code"]), (400, code), body)
+            run.assert_not_called()
+        failure = subprocess.CalledProcessError(1, ["start.sh"])
+        with mock.patch.object(upload_server.subprocess, "run", side_effect=failure):
+            status, result = self.post_json("/_paste/sessions/new", {"name": "taken", "agent": "claude"})
+        self.assertEqual((status, result["error"]["code"]), (409, "session_failed"))
 
     def test_should_report_conflict_when_start_script_fails(self):
         failure = subprocess.CalledProcessError(1, ["start.sh"])

@@ -118,7 +118,7 @@ test('should switch to the light theme and another font, and remember both', asy
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.waitForFunction(() => !document.body.classList.contains('cw-light'));
   await theme('Light').click();
-  await page.locator('#cw-menu select').selectOption({ label: 'Courier' });
+  await page.locator('#cw-panel-settings select').selectOption({ label: 'Courier' });
   const light = await look();
   assert.equal(light.background, '#ffffff');
   assert.equal(light.isLight, true);
