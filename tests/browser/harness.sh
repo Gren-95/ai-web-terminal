@@ -44,6 +44,7 @@ up() {
 		claude-web:test \
 		ttyd -W -a -H Remote-User -I /opt/claude-web/index.html -i /sock/ttyd.sock \
 		-t rendererType=dom \
+		-t fontSize=15 \
 		sh -c 'echo "session-arg=${1:-none}"; PS1="server:~# " exec sh' rig >/dev/null
 	docker run -d --name cwt-proxy --network cwt-net -p 127.0.0.1:18080:8080 \
 		-v "$HERE/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$STATE/sock:/sock" \
