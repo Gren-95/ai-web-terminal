@@ -10,8 +10,16 @@ SESSION=claude-web
 # Optional working directory for a named session: WORKDIR_<name>.
 # WORKDIR_blog=/srv/blog
 
-# Where the claude binary lives on the host, added to PATH.
+# Where the agents' programs live on the host (claude, codex...), added to PATH.
 EXTRA_PATH=/root/.local/bin
+
+# The agents chosen in the menu's Agents tab, one id per line, the default first. Written by
+# the page; until it exists, sessions run Claude Code.
+# AGENTS_FILE=/path/to/agents
+
+# Command that starts an agent, when its id alone (claude, codex, gemini...) is not right.
+# AGENT_COMMAND_codex='codex --search'
+# AGENT_COMMAND_claude=/opt/claude/bin/claude
 
 # Command run in the background each time a browser tab attaches. Use it as a cheap
 # intrusion alarm. It gets CLAUDE_WEB_USER (login name from the auth proxy) and

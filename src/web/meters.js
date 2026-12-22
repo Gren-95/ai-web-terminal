@@ -1,7 +1,7 @@
 // Two meters in the tool bar: how full the Claude Code context window is, and how much of
 // the plan's usage limit is spent. The numbers come from host/statusline.py, which Claude
 // Code runs after every reply; the page asks the server for them every few seconds. A press on
-// them opens /usage.
+// them shows the usage in the session's agent (/usage in Claude Code).
 (function () {
   'use strict';
 
@@ -14,7 +14,8 @@
   var isWanted = window.localStorage.getItem(SETTING) !== 'off';
   var hasData = false;
 
-  // A button: a press types /usage into Claude Code, which tells more than the two numbers.
+  // A button: a press types the usage command of the session's agent (/usage in Claude Code),
+  // which tells more than the two numbers.
   var group = document.createElement('button');
   group.type = 'button';
   group.id = 'cw-meters';
@@ -23,7 +24,7 @@
   var hint = document.createElement('span');
   hint.id = 'cw-meters-hint';
   hint.hidden = true;
-  hint.textContent = 'Opens /usage in Claude Code';
+  hint.textContent = 'Shows the usage in the agent';
   group.appendChild(hint);
 
   function makeMeter(name) {
@@ -148,14 +149,32 @@
   }
 
   var ENTER_DELAY_MS = 50;
+  var CLAUDE_USAGE = '/usage';
+
+  // What to type: the usage command of the agent this session runs. Without agents to choose
+  // from (an older server), the session runs Claude Code.
+  async function usageCommand() {
+    var agents = window.claudeWeb.agents;
+    var agent = agents ? await agents.current() : null;
+    if (!agent) {
+      return { command: CLAUDE_USAGE };
+    }
+    return { command: agent.usage, name: agent.name };
+  }
+
   // As if typed: the command, then Enter a moment later so it is not taken as part of it.
-  function openUsage() {
+  async function openUsage() {
     var term = window.term;
     if (!term || !window.claudeWebSocket.isOpen()) {
       window.claudeWeb.showNotice('Not connected.', true);
       return;
     }
-    term.input('/usage', true);
+    var usage = await usageCommand();
+    if (!usage.command) {
+      window.claudeWeb.showNotice(usage.name + ' has no command that shows its usage.', true);
+      return;
+    }
+    term.input(usage.command, true);
     setTimeout(function () { term.input('\r', true); }, ENTER_DELAY_MS);
     if (window.matchMedia('(pointer: fine)').matches) {
       term.focus();
