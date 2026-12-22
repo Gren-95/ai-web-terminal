@@ -1,5 +1,5 @@
 {
-  "name": "claude-web-terminal-browser-tests",
+  "name": "ai-web-terminal-browser-tests",
   "private": true,
   "type": "module",
   "scripts": {

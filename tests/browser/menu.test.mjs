@@ -158,7 +158,7 @@ test('should show version, user and project links on the About tab', async () =>
   const links = await page.evaluate(() => [...document.querySelectorAll('#cw-about li a')].map((a) => [a.textContent.trim(), a.href, a.target, a.rel]));
   assert.deepEqual(links.map((link) => link[0]), ['Source code', 'Documentation', 'Report a problem', 'Licence: GPL-3.0', 'Donate']);
   for (const [label, href, target, rel] of links) {
-    const expected = label === 'Donate' ? 'https://paypal.me/' : 'https://github.com/Gren-95/claude-web-terminal';
+    const expected = label === 'Donate' ? 'https://paypal.me/' : 'https://github.com/Gren-95/ai-web-terminal';
     assert.ok(href.startsWith(expected), href);
     assert.equal(target, '_blank');
     assert.match(rel, /noopener/);

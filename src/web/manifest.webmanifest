@@ -1,7 +1,7 @@
 {
-  "name": "Claude Web Terminal",
-  "short_name": "Claude",
-  "description": "Claude Code on your server, in a browser terminal.",
+  "name": "AI Web Terminal",
+  "short_name": "AI Terminal",
+  "description": "Terminal AI agents on your server, in a browser.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

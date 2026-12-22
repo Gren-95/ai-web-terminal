@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var PROJECT_URL = 'https://github.com/Gren-95/claude-web-terminal';
+  var PROJECT_URL = 'https://github.com/Gren-95/ai-web-terminal';
   var DONATE_URL = 'https://paypal.me/gren9559';
   var LINKS = [
     { label: 'Source code', url: PROJECT_URL },
@@ -32,7 +32,7 @@
     logo.height = 48;
     var name = document.createElement('p');
     name.className = 'cw-about-name';
-    name.textContent = 'claude-web-terminal';
+    name.textContent = 'ai-web-terminal';
     var summary = document.createElement('p');
     summary.textContent = 'Claude Code on your server, in a browser terminal.';
 
