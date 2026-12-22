@@ -4,6 +4,7 @@ in a temporary folder. The script sets its own PATH, so a tmux it reached would 
 the names used can never exist, so even a broken refusal ends nothing."""
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -46,6 +47,73 @@ class ManagementCommands(unittest.TestCase):
         self.run_script("--list", from_tab=True)
         self.assertNotIn("rename-session", self.asked())
         self.assertNotIn("list-sessions", self.asked())
+
+
+class AgentCommands(unittest.TestCase):
+    """--agents, --choose and --new: which agents are installed and chosen, and that only a known,
+    chosen agent can be started. The fake tmux fails, so nothing is ever started for real."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        shutil.copy(SCRIPT, self.dir / "start.sh")
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        for program in ("codex", "tmux"):
+            (bin_dir / program).write_text("#!/bin/sh\nexit 1\n")
+            (bin_dir / program).chmod(0o755)
+        (self.dir / "start.conf").write_text(f"EXTRA_PATH={bin_dir}\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def run_script(self, *args, from_tab=False):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.dir)}
+        if from_tab:
+            env["TTYD_USER"] = "alice"
+        return subprocess.run(["sh", str(self.dir / "start.sh"), *args], env=env, capture_output=True,
+                              text=True, timeout=10)
+
+    def agents(self):
+        rows = [line.split("\t") for line in self.run_script("--agents").stdout.splitlines()]
+        return {row[0]: (row[1], row[2]) for row in rows}
+
+    def test_should_list_installed_and_chosen_agents_in_order(self):
+        self.assertEqual(self.agents()["codex"], ("1", "0"))
+        self.assertEqual(self.agents()["gemini"], ("0", "0"))
+        self.assertEqual(self.run_script("--choose", "codex", "gemini").returncode, 0)
+        self.assertEqual((self.dir / "agents").read_text(), "codex\ngemini\n")
+        listed = self.agents()
+        self.assertEqual((listed["codex"][1], listed["gemini"][1], listed["claude"][1]), ("1", "2", "0"))
+
+    def test_should_refuse_unknown_agents_and_tabs(self):
+        self.assertEqual(self.run_script("--choose", "claude", "rm").returncode, 1)
+        self.assertEqual(self.run_script("--choose").returncode, 1)
+        self.assertEqual(self.run_script("--choose", "claude", from_tab=True).returncode, 1)
+        self.assertFalse((self.dir / "agents").exists())
+
+    def test_should_not_start_an_agent_that_was_not_chosen(self):
+        self.run_script("--choose", "codex")
+        result = self.run_script("--new", "zz_never_a_session", "gemini")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not one chosen", result.stdout)
+        self.assertEqual(self.run_script("--new", "zz_never_a_session", "$(id)").returncode, 1)
+        self.assertEqual(self.run_script("--new", "zz_never_a_session", "").returncode, 1)
+
+    def test_should_list_sessions_with_their_agent_even_when_it_has_none(self):
+        fake = self.dir / "bin" / "tmux"
+        try:
+            subprocess.run([str(fake)], capture_output=True, timeout=5)
+        except PermissionError:
+            self.skipTest("the temporary folder does not let programs run (noexec)")
+        fake.write_text("#!/bin/sh\nprintf 'claude-web\\t1\\t5\\ta\\t/srv/my dir\\nclaude-web-w\\t0\\t6\\tacodex\\t/w\\n'\n")
+        lines = self.run_script("--list").stdout.splitlines()
+        self.assertEqual(lines, ["\t1\t5\t/srv/my dir\t", "w\t0\t6\t/w\tcodex"])
+
+    def test_should_know_the_same_agents_as_the_upload_server(self):
+        script = SCRIPT.read_text()
+        known = re.search(r'^KNOWN_AGENTS="([^"]*)"', script, re.M).group(1).split()
+        server = (SCRIPT.parent.parent / "src" / "upload_server.py").read_text()
+        self.assertEqual(known, re.findall(r'\{"id": "([a-z]+)"', server))
 
 
 if __name__ == "__main__":

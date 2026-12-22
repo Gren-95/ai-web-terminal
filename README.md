@@ -48,6 +48,12 @@ device, and you are back where you left off.
   swipe for arrow keys.
 - The page stays above the on-screen keyboard.
 
+**With any terminal AI agent**
+
+- Claude Code, Codex CLI, Gemini CLI, Copilot CLI, OpenCode, Qwen Code, Grok Build, Amp, Crush
+  or Aider. The first time, the menu asks which ones this server runs and which is the default;
+  each new session can start any of them.
+
 **With Claude Code**
 
 - Paste an image with Ctrl+V and Claude gets it as `[Image #1]`. Drop or pick any file and its
@@ -65,6 +71,7 @@ for it: tmux gets the new size, and you can keep typing with it open.
 |---|---|
 | Settings | Theme (as the browser is set, light or dark), font, tool bar below the terminal, swipe keys, bell notifications, meters, screen wake lock |
 | Sessions | The running sessions; below them, the devices allowed to attach without an attach notification |
+| Agents | The terminal AI agents this server offers, which are installed, and the default for new sessions |
 | Files | A file browser to download files or whole folders as zip and upload into folders you allow; below it, the screen as plain text to copy |
 | About | Version, signed-in user, links |
 
