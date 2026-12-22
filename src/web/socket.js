@@ -8,6 +8,7 @@
   var closeListeners = [];
   var openListeners = [];
   var outgoingFilter = null;
+  var current = null;
 
   function notify(listeners, event) {
     listeners.forEach(function (listener) { listener(event); });
@@ -21,6 +22,7 @@
       return DEAD;
     }
     var socket = protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols);
+    current = socket;
     socket.addEventListener('open', function (event) { notify(openListeners, event); });
     socket.addEventListener('close', function (event) { notify(closeListeners, event); });
     var nativeSend = socket.send.bind(socket);
@@ -38,6 +40,7 @@
   window.claudeWebSocket = {
     onOpen: function (listener) { openListeners.push(listener); },
     onClose: function (listener) { closeListeners.push(listener); },
+    isOpen: function () { return current !== null && current.readyState === NativeWebSocket.OPEN; },
     // filter(message) gets every outgoing message and returns the one to send.
     setOutgoingFilter: function (filter) { outgoingFilter = filter; }
   };

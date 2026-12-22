@@ -75,6 +75,11 @@ If text is selected in the terminal, that selection is shown instead.
 
 ## Phones
 
+- The text box at the bottom of the screen is for writing with the phone keyboard as anywhere
+  else: autocorrect, dictation, swipe typing. Enter makes a new line; the Send button types the
+  message and presses Enter (Ctrl+Enter does the same). Several lines go as one paste, so Claude
+  Code takes them as one message. With the box empty, Send is the Enter key. An unsent message
+  is kept when the page is loaded again. Tap the terminal to type straight into it instead.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered
   with first: Esc, Shift+Tab, Up, Down, Enter, Ctrl+C, then Tab, Ctrl, Alt, Left and Right.
   The Keys button folds the row away, and the choice is kept.

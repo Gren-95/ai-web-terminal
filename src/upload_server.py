@@ -846,6 +846,9 @@ def remove_quietly(path):
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
+    # A page asks for all its scripts at once. With the default queue of 5 some were refused,
+    # and the page came up without parts of its tools.
+    request_queue_size = 128
     has_warned_exposed = False
 
 
