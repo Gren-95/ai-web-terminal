@@ -29,7 +29,8 @@ Sessions tab, makes it the device's session.
 Two small meters in the tool bar show how full Claude Code's context window is (`Ctx`) and
 how much of the plan's usage limit is spent: `5h` or `7d`, whichever limit is closer to
 full. Each has a bar and the number; the bar turns amber from 70% and red from 90%. Hover
-or long-press for the details: model, reset times, and when the numbers were last updated.
+for the details: model, reset times, and when the numbers were last updated. A press on the
+meters types `/usage` and Enter into the terminal, for Claude Code's own full view.
 
 The numbers come from Claude Code itself, through its status line feature:
 
