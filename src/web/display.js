@@ -53,7 +53,7 @@
     slider.setAttribute('aria-valuetext', slider.value + ' pixels');
   }
 
-  window.claudeWeb.whenTerminalReady(function (term) {
+  function applyChosenSize(term) {
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
       setFontSize(term, saved);
@@ -63,6 +63,29 @@
       term.fit();
     }
     showSize(term);
+  }
+
+  window.claudeWeb.whenTerminalReady(applyChosenSize);
+
+  // ttyd sends its own settings (a fontSize given with ttyd -t among them) each time the
+  // connection opens, often after the terminal is ready, and they would replace the size chosen
+  // here. Once ttyd has applied them, the chosen size goes back.
+  var SET_PREFERENCES = '2';
+  function isPreferences(data) {
+    if (typeof data === 'string') {
+      return data.charAt(0) === SET_PREFERENCES;
+    }
+    return data instanceof ArrayBuffer && data.byteLength > 0 &&
+      new Uint8Array(data, 0, 1)[0] === SET_PREFERENCES.charCodeAt(0);
+  }
+  window.claudeWebSocket.onMessage(function (event) {
+    if (isPreferences(event.data)) {
+      setTimeout(function () {
+        if (window.term) {
+          applyChosenSize(window.term);
+        }
+      }, 0);
+    }
   });
 
   // The bar is above the terminal unless this is on.

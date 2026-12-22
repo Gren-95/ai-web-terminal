@@ -301,6 +301,29 @@ test('should allow a device seen lately from the Devices section, and remove it 
 });
 
 
+test('should keep the chosen text size when ttyd sends its own on connecting', async () => {
+  // The rig starts ttyd with -t fontSize=15, as a server may; ttyd sends it on every connection.
+  for (const phone of [false, true]) {
+    const { page, context } = await openPage(browser, { phone });
+    // Over a real network ttyd's settings arrive after the page has set the size up.
+    await context.routeWebSocket(/\/ws/, (client) => {
+      const server = client.connectToServer();
+      server.onMessage((message) => setTimeout(() => client.send(message), 300));
+      client.onMessage((message) => server.send(message));
+    });
+    const chosen = phone ? 11 : 19;
+    await page.locator('#cw-bar #cw-size input[type=range]').fill(String(chosen));
+    for (let round = 0; round < 3; round += 1) {
+      await page.reload();
+      await pageReady(page);
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => window.term.options.fontSize), chosen, 'after loading again');
+      assert.equal(await page.locator('#cw-bar #cw-size input[type=range]').inputValue(), String(chosen));
+    }
+    await context.close();
+  }
+});
+
 test('should start phones at the small phone text size, whatever size was chosen before', async () => {
   const { page, context } = await openPage(browser, { phone: true });
   assert.equal(await page.evaluate(() => window.term.options.fontSize), 8);
