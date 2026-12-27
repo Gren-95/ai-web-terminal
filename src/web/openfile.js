@@ -183,4 +183,5 @@
   }
 
   window.claudeWeb.openFile = openFile;
+  window.claudeWeb.loadPicture = loadPicture;
 })();

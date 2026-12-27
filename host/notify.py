@@ -4,7 +4,8 @@
 As a hook (Claude Code pipes a JSON description of the event to it) it notes whether the session
 works, waits for you or is idle, which the page's Sessions dialog shows. With TELEGRAM_FILE set
 it also sends a message when Claude needs you, or is done after working for a while. Only
-sessions of the web terminal count. The messages name the session; they never hold what was said.
+sessions of the web terminal count. It also notes which picture files Claude read, so the page can
+show them in full. The messages name the session; they never hold what was said.
 
 By hand, or in ON_ATTACH, it sends any text:
 
@@ -37,6 +38,8 @@ DEFAULT_NOTIFY_AFTER_SECONDS = 60
 # The page's switch in the menu: this file is there while the messages are off.
 OFF_FILE = "telegram.off"
 QUESTION_TOOLS = ("AskUserQuestion", "ExitPlanMode")
+PICTURE_ENDS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+MAX_PICTURES = 30
 WAITING_NOTIFICATIONS = ("permission_prompt", "elicitation_dialog")
 
 
@@ -89,6 +92,19 @@ def next_state(event, before, now):
         # Done with something, so there is an answer to read; not so when it just started.
         return {"state": "idle", "since": now, "started": before.get("started", now), "isDone": kind == "Stop"}
     return before
+
+
+def note_picture(event, directory, name, now):
+    """Keeps the paths of the pictures Claude read last: the terminal only gets small copies."""
+    given = event.get("tool_input")
+    path = given.get("file_path") if isinstance(given, dict) else None
+    if event.get("hook_event_name") != "PostToolUse" or event.get("tool_name") != "Read" or \
+            not isinstance(path, str) or not path.lower().endswith(PICTURE_ENDS):
+        return
+    path = os.path.normpath(os.path.join(event.get("cwd") or "/", path))
+    noted = os.path.join(directory, name + ".pictures")
+    before = [one for one in read_state(noted).get("pictures", []) if one["path"] != path]
+    write_state(noted, {"pictures": (before + [{"path": path, "read": now}])[-MAX_PICTURES:]})
 
 
 def duration(seconds):
@@ -205,6 +221,7 @@ def on_event(event, conf):
     is_subagent_tool = event.get("agent_id") and event.get("hook_event_name") != "Notification"
     if not directory or not name or is_subagent_tool or not runs_in_pane():
         return
+    note_picture(event, directory, name, int(time.time()))
     path = state_path(directory, name)
     before = read_state(path)
     state = next_state(event, before, int(time.time()))

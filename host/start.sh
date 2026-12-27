@@ -203,7 +203,7 @@ case "$1" in
 		# "=" makes tmux match the name exactly instead of by prefix.
 		tmux kill-session -t "=$(full_name "$2")" || exit 1
 		# Its numbers and state (host/statusline.py, host/notify.py) end with it.
-		[ -z "$STATUS_DIR" ] || rm -f "$STATUS_DIR/${2:-_default}.json" "$STATUS_DIR/${2:-_default}.state"
+		[ -z "$STATUS_DIR" ] || rm -f "$STATUS_DIR/${2:-_default}.json" "$STATUS_DIR/${2:-_default}.state" "$STATUS_DIR/${2:-_default}.pictures"
 		exit 0
 		;;
 	--rename)
@@ -218,7 +218,7 @@ case "$1" in
 			exit 1
 		fi
 		tmux rename-session -t "=$(full_name "$2")" "$(full_name "$3")" || exit 1
-		for kind in json state; do
+		for kind in json state pictures; do
 			[ ! -f "$STATUS_DIR/$2.$kind" ] || mv -f "$STATUS_DIR/$2.$kind" "$STATUS_DIR/$3.$kind"
 		done
 		exit 0

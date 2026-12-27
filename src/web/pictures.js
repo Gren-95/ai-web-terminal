@@ -417,6 +417,7 @@
     var TAP_MS = 500;
     var TAP_PX = 10;
     var SHARP_PIXELS = 1000;
+    var PATIENCE_MS = 1500;
     var CLICKS_APART_MS = 700; // closer together they could be taken for a double click
     var container = document.getElementById('terminal-container');
     var touched = null;
@@ -446,16 +447,101 @@
       return findRuns(term).filter(function (run) { return run.id === id; })[0];
     }
 
-    // Now viewed: ask for a sharper copy, if there may be one.
+    // The file a picture was made from: Claude Code never sends more than a copy of about 1000
+    // pixels. Nothing in the terminal names it, so it is the one that looks the same among the files
+    // the session has seen (pictures.json).
+    var MAX_TRIED = 8;
+    var MAX_TRIED_BYTES = 40e6;
+    var COMPARED_PX = 128;
+    var MAX_DIFFERENCE = 8; // of 255, on average
+    var session = new URLSearchParams(window.location.search).get('arg') || '';
+
+    function hasShapeOf(file, bitmap) {
+      if (!file.width || !file.height) {
+        return true; // not known
+      }
+      // A photo may be stored on its side.
+      return [file.height / file.width, file.width / file.height].some(function (ratio) {
+        return Math.abs(bitmap.width * ratio - bitmap.height) <= 2 || Math.abs(bitmap.height / ratio - bitmap.width) <= 2;
+      });
+    }
+
+    async function pixelsOf(bitmap) {
+      var small = await createImageBitmap(bitmap, { resizeWidth: COMPARED_PX, resizeHeight: COMPARED_PX, resizeQuality: 'high' });
+      var canvas = document.createElement('canvas');
+      canvas.width = canvas.height = COMPARED_PX;
+      var context = canvas.getContext('2d');
+      context.drawImage(small, 0, 0);
+      small.close();
+      return context.getImageData(0, 0, COMPARED_PX, COMPARED_PX).data;
+    }
+
+    function difference(one, other) {
+      var sum = 0;
+      for (var i = 0; i < one.length; i++) {
+        sum += Math.abs(one[i] - other[i]);
+      }
+      return sum / one.length;
+    }
+
+    // Resolves to { bitmap, file }, or null. isWanted: whether it is still being looked at.
+    async function findOriginal(picture, isWanted) {
+      var response = await fetch('/_paste/pictures.json?session=' + encodeURIComponent(session),
+        { credentials: 'same-origin', cache: 'no-store' });
+      var bytes = 0;
+      var files = (await response.json()).pictures.filter(function (file) {
+        return hasShapeOf(file, picture.bitmap);
+      }).slice(0, MAX_TRIED).filter(function (file) {
+        bytes += file.size;
+        return bytes <= MAX_TRIED_BYTES;
+      });
+      var wanted = files.length ? await pixelsOf(picture.bitmap) : null;
+      var best = null;
+      var least = MAX_DIFFERENCE;
+      for (var i = 0; i < files.length && isWanted(); i++) {
+        try {
+          var found = await window.claudeWeb.loadPicture(files[i].path);
+          var differs = difference(wanted, await pixelsOf(found.bitmap));
+          if (differs < least) {
+            least = differs;
+            best = found;
+          }
+        } catch (error) {
+          // Gone, or not one this browser can read: on to the next.
+        }
+      }
+      return best;
+    }
+
+    // Now viewed: show the file itself. If it is not found, or takes long, ask for Claude's copy.
     function sharpen(id) {
       var picture = pictures.get(id);
       var mine = viewed = { id: id, columns: picture.columns, clickedAt: 0 };
+      var isAsked = false;
+      function askOnce() {
+        if (!isAsked && viewed === mine) {
+          isAsked = true;
+          askForCopy(mine, picture);
+        }
+      }
+      var timer = setTimeout(askOnce, PATIENCE_MS);
+      findOriginal(picture, function () { return viewed === mine; }).catch(function () { return null; }).then(function (found) {
+        clearTimeout(timer);
+        if (!found) {
+          askOnce();
+        } else if (viewed === mine) {
+          window.claudeWeb.viewer.show(found.bitmap, found.file);
+        }
+      });
+    }
+
+    function askForCopy(mine, picture) {
       if (Math.max(picture.bitmap.width, picture.bitmap.height) >= SHARP_PIXELS) {
         return;
       }
       clicks = clicks.then(function () {
         // One that has scrolled away stays as it is.
-        var run = viewed === mine && runOf(id);
+        var run = viewed === mine && runOf(mine.id);
         if (run && term.modes.mouseTrackingMode !== 'none' && window.claudeWebSocket.isOpen()) {
           mine.clickedAt = Date.now();
           click(run);

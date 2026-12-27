@@ -63,6 +63,7 @@ body {
 }
 
 #terminal-container {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   height: auto;
@@ -723,6 +724,31 @@ dialog.cw-dialog:focus {
 /* The terminal keeps a margin from the edges; the fit addon counts this padding. */
 #terminal-container .xterm {
   padding: 8px 4px 4px 12px;
+}
+
+/* Where to swipe to scroll (touch.js): light enough to read the text under it. */
+#cw-scroll-strip {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 28px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--cw-on-edge) 14%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--cw-on-edge) 45%, transparent);
+  pointer-events: none;
+}
+
+#cw-scroll-strip.cw-held {
+  background: color-mix(in srgb, var(--cw-on-edge) 32%, transparent);
+}
+
+@media (pointer: coarse) {
+  #cw-scroll-strip {
+    display: block;
+  }
 }
 
 /* Pictures (pictures.js), over the characters that hold their place. */

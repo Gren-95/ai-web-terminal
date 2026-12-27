@@ -101,8 +101,11 @@ protocol (the kind with placeholder characters, which works through tmux).
 - Claude Code asks about the terminal only when it starts. In a session that was running before,
   end it and continue the conversation with `claude --continue`.
 - On a phone, a tap on a picture opens it over the whole page: pinch or double-tap to zoom, drag to
-  move, the round arrow to turn it, the arrow out of the box to share or save it, and the close button, a tap beside it or Back to close. The page asks Claude Code for the
-  sharper copy it has for a clicked picture (up to about 1200 pixels wide). Swipe for the other
+  move, the round arrow to turn it, the arrow out of the box to share or save it, and the close button, a tap beside it or Back to close. Claude Code sends the
+  terminal only a small copy, so the page then loads the picture's own file. It finds files you
+  uploaded, and those Claude read if the hooks under [Notifications](#notifications) are set up, as long as
+  they are in a folder shown here. For others it asks Claude Code for its larger copy (about 1000
+  pixels wide). Swipe for the other
   pictures of the conversation.
 - Background sessions (`claude attach`) send no pictures.
 - After a reload or on another device the pictures come back by themselves in a moment.
@@ -153,6 +156,8 @@ If text is selected in the terminal, that selection is shown instead.
   screens both are in the tool bar.
 - Swipe up or down on the terminal to scroll; a quick swipe glides on until you touch the screen. In
   tmux or `less` the application scrolls; otherwise the terminal's own scrollback moves.
+- The highlighted strip along the right edge is there for scrolling with the thumb. It works like the
+  rest of the terminal, but also scrolls when zoomed in, and resting a finger on it pastes nothing.
 - For Claude Code, add `"wheelScrollAccelerationEnabled": false` to `~/.claude/settings.json` or the
   `.claude/settings.json` of the directory the sessions start in, and start Claude Code again. It then moves exactly one line per
   step, and the page sends as many steps as the finger, or the mouse wheel, went lines: the text

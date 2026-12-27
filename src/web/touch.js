@@ -4,6 +4,7 @@
 //   swipe up or down    scroll, and glide on after a quick one until touched. Sent on as wheel
 //                       events, so an application that tracks the mouse (tmux, less) scrolls
 //                       itself, and otherwise the scrollback moves
+//   the strip on the right   only scrolls, zoomed or not, and pastes nothing under a resting finger
 //   swipe when zoomed   move the view; at its top or bottom edge the rest of the way scrolls
 //   swipe sideways      arrow keys, if turned on in the menu
 //   long press          paste the clipboard
@@ -38,6 +39,18 @@
   var isEven = false; // the application scrolls one line per wheel step (setEvenScroll)
   var restY = 0; // what is left of a line
   var glide = null;
+
+  // The strip along the right edge, shown on touch screens (claude-web.css). It only marks the
+  // place: touches go through it to the terminal, so a tap still reaches the text below.
+  var strip = document.createElement('div');
+  strip.id = 'cw-scroll-strip';
+  strip.setAttribute('aria-hidden', 'true');
+  container.appendChild(strip);
+
+  function isOnStrip(x) {
+    var box = strip.getBoundingClientRect();
+    return box.width > 0 && x >= box.left;
+  }
 
   window.claudeWeb.menu.addToggle('Swipe sideways for arrow keys', 'keyboard', isSidewaysOn, function (isOn) {
     isSidewaysOn = isOn;
@@ -192,6 +205,7 @@
       clearTimeout(touch.timer);
       touch = null;
     }
+    strip.classList.remove('cw-held');
   }
 
   function onStart(event) {
@@ -210,10 +224,13 @@
       return;
     }
     var point = event.touches[0];
+    var isStrip = isOnStrip(point.clientX);
+    strip.classList.toggle('cw-held', isStrip);
     touch = {
+      isStrip: isStrip,
       startX: point.clientX, startY: point.clientY, lastX: point.clientX, lastY: point.clientY,
       direction: hasStopped ? 'stopped' : null, arrowRest: 0, trail: [],
-      timer: hasStopped ? 0 : setTimeout(function () {
+      timer: hasStopped || isStrip ? 0 : setTimeout(function () {
         touch.direction = 'pressed';
         pasteClipboard();
       }, LONG_PRESS_MS)
@@ -240,7 +257,7 @@
         return;
       }
       clearTimeout(touch.timer);
-      touch.direction = zoom > 1 ? 'view' : Math.abs(totalY) >= Math.abs(totalX) ? 'vertical' : 'sideways';
+      touch.direction = touch.isStrip ? 'vertical' : zoom > 1 ? 'view' : Math.abs(totalY) >= Math.abs(totalX) ? 'vertical' : 'sideways';
     }
     // The gesture is ours now: keep the page and xterm's own touch scrolling out of it.
     event.preventDefault();
