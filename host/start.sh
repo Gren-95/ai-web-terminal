@@ -279,4 +279,9 @@ if [ -n "$ON_ATTACH" ]; then
 		CLAUDE_WEB_ALLOWED_DEVICES="$ALLOWED_DEVICES" CLAUDE_WEB_SEEN_DEVICES="$SEEN_DEVICES" \
 		sh -c "$ON_ATTACH" >/dev/null 2>&1 & )
 fi
+# The page can follow links in the text (src/web/links.js); tmux drops them unless told so. A tmux
+# that does not know the option goes on without.
+if tmux -T hyperlinks -V >/dev/null 2>&1; then
+	exec tmux -T hyperlinks attach-session -t "=$SESSION"
+fi
 exec tmux attach-session -t "=$SESSION"

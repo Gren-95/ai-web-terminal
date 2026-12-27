@@ -50,6 +50,31 @@ class ManagementCommands(unittest.TestCase):
         self.assertNotIn("list-sessions", self.asked())
 
 
+class Attach(unittest.TestCase):
+    """A tab attaches with links passed on, or without them when tmux does not know how."""
+
+    def attach_with(self, knows_links):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        shutil.copy(SCRIPT, folder / "start.sh")
+        (folder / "start.conf").write_text(f"WORKDIR={folder}\nEXTRA_PATH={folder}\n")
+        fake = folder / "tmux"
+        refusal = "" if knows_links else '[ "$1" = -T ] && exit 1\n'
+        fake.write_text(f'#!/bin/sh\n{refusal}echo "$@" >> "{folder}/log"\n')
+        fake.chmod(0o755)
+        try:
+            subprocess.run([str(fake), "try"], timeout=5, check=False)
+        except PermissionError:
+            self.skipTest("the temporary folder does not let programs run (noexec)")
+        env = {"PATH": f"{folder}:/usr/bin:/bin", "HOME": str(folder), "TTYD_USER": "alice"}
+        subprocess.run(["sh", str(folder / "start.sh")], env=env, capture_output=True, timeout=10)
+        return (folder / "log").read_text().splitlines()[-1]
+
+    def test_should_pass_links_on_when_tmux_can(self):
+        self.assertEqual(self.attach_with(True), "-T hyperlinks attach-session -t =claude-web")
+        self.assertEqual(self.attach_with(False), "attach-session -t =claude-web")
+
+
 class WaitForPage(unittest.TestCase):
     """--wait-for-page: a new session starts its agent once the page has told tmux its name."""
 
