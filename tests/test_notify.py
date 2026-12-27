@@ -71,6 +71,16 @@ class NotifyTest(unittest.TestCase):
         self.run_events((1, PROMPT), (5, STOP))
         self.assertTrue(notify.read_state(path)["isDone"])
 
+    def test_should_note_the_pictures_claude_read(self):
+        def read(path, **more):
+            return dict({"hook_event_name": "PostToolUse", "tool_name": "Read", "cwd": "/srv", "tool_input": {"file_path": path}}, **more)
+        self.run_events((0, PROMPT), (1, read("/srv/a.png")), (2, read("b.JPG")), (3, read("/srv/notes.txt")),
+                        (4, read("/srv/c.png", agent_id="a1")), (5, read("/srv/a.png")), (6, TOOL_DONE))
+        noted = notify.read_state(os.path.join(self.status, "blog.pictures"))["pictures"]
+        self.assertEqual(noted, [{"path": "/srv/b.JPG", "read": 1002}, {"path": "/srv/a.png", "read": 1005}])
+        self.run_events(*[(10 + i, read("/srv/%d.png" % i)) for i in range(notify.MAX_PICTURES + 5)])
+        self.assertEqual(len(notify.read_state(os.path.join(self.status, "blog.pictures"))["pictures"]), notify.MAX_PICTURES)
+
     def test_should_tell_when_claude_needs_you_or_is_done_after_a_while(self):
         self.assertEqual(self.run_events((0, PROMPT), (5, QUESTION), (6, TOOL_DONE), (7, PERMISSION), (9, TOOL_DONE), (250, STOP)),
                          ["Claude has a question for you in session blog.",

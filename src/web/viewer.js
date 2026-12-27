@@ -292,7 +292,9 @@
   }
 
   // Shows the picture; while one is open, a sharper copy takes its place, zoom and all.
-  function show(bitmap) {
+  // file: what to share instead of a copy.
+  function show(bitmap, file) {
+    original = file || original;
     if (bitmap.width <= canvas.width) {
       return;
     }

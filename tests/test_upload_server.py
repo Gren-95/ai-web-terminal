@@ -769,6 +769,35 @@ class HttpTest(unittest.TestCase):
         _, result = self.get_status("?session=blog")
         self.assertEqual(result["status"]["context"]["percent"], 80)
 
+    def test_should_list_the_pictures_a_session_has_seen(self):
+        folder = upload_server.UPLOAD_DIR
+        png = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", 640, 480) + bytes(5)
+        jpeg = b"\xff\xd8\xff\xe0\x00\x04ab\xff\xc2\x00\x0b\x08" + struct.pack(">HH", 300, 200) + bytes(6)
+        made = {"seen.png": png, "photo.jpg": jpeg, "changed.png": png, "paste-1-x.gif": b"GIF89a" + struct.pack("<HH", 9, 8),
+                "paste-2-x.txt": b"text", "unseen.png": png, "broken.jpg": b"\xff\xd8\xff"}
+        for name, content in made.items():
+            path = os.path.join(folder, name)
+            with open(path, "wb") as handle:
+                handle.write(content)
+            os.utime(path, (1000, 5000 if name == "changed.png" else 1000))
+            self.addCleanup(os.unlink, path)
+        noted = [{"path": os.path.join(folder, name), "read": 2000 + i} for i, name in
+                 enumerate(["broken.jpg", "seen.png", "changed.png", "photo.jpg", "gone.png"])]
+        with open(os.path.join(upload_server.STATUS_DIR, "blog.pictures"), "w") as handle:
+            json.dump({"pictures": noted + [{"path": "/etc/hostname.png", "read": 3000}, {"path": 5}, None]}, handle)
+        self.addCleanup(os.unlink, os.path.join(upload_server.STATUS_DIR, "blog.pictures"))
+
+        def get(query, headers):
+            response, data = self.request("GET", "/_paste/pictures.json" + query, headers=headers)
+            return response.status, json.loads(data)
+        status, result = get("?session=blog", {"Remote-User": "tester"})
+        self.assertEqual(status, 200)
+        self.assertEqual([(os.path.basename(one["path"]), one["width"], one["height"]) for one in result["pictures"]
+                          if one["path"] in [os.path.join(folder, name) for name in made]],
+                         [("photo.jpg", 200, 300), ("seen.png", 640, 480), ("broken.jpg", None, None), ("paste-1-x.gif", 9, 8)])
+        self.assertEqual(get("?session=blog", {})[0], 401)
+        self.assertEqual(get("?session=../x", {"Remote-User": "tester"})[0], 400)
+
     def test_should_return_no_status_when_nothing_is_saved(self):
         status, result = self.get_status("?session=nothing_here")
         self.assertEqual((status, result), (200, {"success": True, "status": None}))

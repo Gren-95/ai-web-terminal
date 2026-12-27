@@ -211,10 +211,10 @@ class AgentCommands(unittest.TestCase):
         status.mkdir()
         with open(self.dir / "start.conf", "a") as handle:
             handle.write(f"STATUS_DIR={status}\n")
-        for name in ("old.json", "old.state", "other.json"):
+        for name in ("old.json", "old.pictures", "old.state", "other.json"):
             (status / name).write_text("{}")
         self.assertEqual(self.run_script("--rename", "old", "new").returncode, 0)
-        self.assertEqual(sorted(path.name for path in status.iterdir()), ["new.json", "new.state", "other.json"])
+        self.assertEqual(sorted(path.name for path in status.iterdir()), ["new.json", "new.pictures", "new.state", "other.json"])
         self.assertEqual(self.run_script("--kill", "new").returncode, 0)
         self.assertEqual([path.name for path in status.iterdir()], ["other.json"])
 

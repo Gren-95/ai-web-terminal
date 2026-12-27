@@ -1,7 +1,7 @@
 // Pictures in the terminal (src/web/pictures.js): sent with the kitty graphics protocol, drawn over
 // the placeholder characters.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { FILES_DIR, openBrowser, openPage, typeLine, waitForScreen } from './helpers.mjs';
 
@@ -331,5 +331,45 @@ test('should swipe to the other pictures of the conversation, and click each one
   await page.waitForTimeout(300);
   assert.equal((await viewerSize(page)).pixels, 1200, 'the other one does not take its place');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should show the file a picture was made from, and not one that only has its shape', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  // The uploads: the picture in full, a mirrored one of the same size, and one of another shape.
+  const files = { 'paste-full.png': [1600, false], 'paste-mirrored.png': [1700, true], 'paste-square.png': [800, false, 800] };
+  for (const [name, [width, isMirrored, height = width / 2]] of Object.entries(files)) {
+    const data = await page.evaluate(([w, h, mirrored]) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const context2d = canvas.getContext('2d');
+      context2d.fillStyle = mirrored ? '#00f' : '#f00';
+      context2d.fillRect(0, 0, w, h);
+      context2d.fillStyle = mirrored ? '#f00' : '#00f';
+      context2d.fillRect(w / 2, 0, w / 2, h);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, [width, height, isMirrored]);
+    writeFileSync(`${FILES_DIR}/${name}`, Buffer.from(data, 'base64'));
+  }
+  try {
+    const asked = [];
+    page.on('request', (request) => { if (request.url().includes('/view?')) { asked.push(request.url()); } });
+    const shape = { ...SIZE, width: 80, height: 40 };
+    await print(page, 'picture', send(67, shape) + placeholders(67, shape));
+    await waitForColour(page, RED, 1);
+    const spot = await pictureSpot(page);
+    await page.touchscreen.tap(spot.x, spot.y);
+    await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 1600);
+    assert.equal(asked.some((url) => url.includes('square')), false, 'another shape is not loaded');
+    await page.evaluate(() => {
+      navigator.canShare = () => true;
+      navigator.share = async (what) => { window.shared = what.files[0].name; };
+    });
+    await page.tap('#cw-viewer button[aria-label="Share or save"]');
+    await page.waitForFunction(() => window.shared);
+    assert.equal(await page.evaluate(() => window.shared), 'paste-full.png');
+    assert.deepEqual(errors, []);
+  } finally {
+    Object.keys(files).forEach((name) => rmSync(`${FILES_DIR}/${name}`, { force: true }));
+  }
   await context.close();
 });

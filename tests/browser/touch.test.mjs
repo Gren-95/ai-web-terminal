@@ -310,3 +310,44 @@ test('should scroll by lines with a mouse wheel too', async () => {
   assert.equal(await lines(page), Math.trunc(100 / line));
   await context.close();
 });
+
+test('should only scroll from the strip on the right, also when zoomed, and let a tap through', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/sessions.json', (route) => route.abort());
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { readText: async () => { window.hasPasted = true; return 'x'; } }, configurable: true });
+  });
+  await trackWheel(page, true);
+  const strip = await page.locator('#cw-scroll-strip').boundingBox();
+  const x = strip.x + strip.width / 2;
+  assert.equal(Math.round(strip.x + strip.width), await page.evaluate(() => window.innerWidth));
+  const touch = await touchWith(context, page);
+  const isHeld = () => page.evaluate(() => document.getElementById('cw-scroll-strip').classList.contains('cw-held'));
+
+  await touch('touchStart', [x, 300]);
+  assert.equal(await isHeld(), true);
+  await page.waitForTimeout(800);
+  await touch('touchEnd');
+  assert.equal(await isHeld(), false);
+  assert.equal(await page.evaluate(() => Boolean(window.hasPasted)), false, 'a resting finger pastes nothing');
+
+  await page.evaluate(() => { window.presses = 0; document.querySelector('.xterm-screen').addEventListener('mousedown', () => { window.presses += 1; }); });
+  await page.touchscreen.tap(x, 300);
+  await page.waitForFunction(() => window.presses === 1);
+
+  await touch('touchStart', [180, 400], [230, 400]);
+  await touch('touchMove', [155, 400], [255, 400]);
+  await touch('touchEnd');
+  const zoomed = await view(page);
+  await page.evaluate(() => { window.steps = []; });
+  await swipe(context, page, { x, y: 300 }, { x, y: 420 });
+  await page.waitForFunction(() => window.steps.length > 2);
+  assert.ok(await lines(page) > 0);
+  assert.deepEqual(await view(page), zoomed, 'the zoomed view stays where it is');
+  assert.deepEqual(errors, []);
+  await context.close();
+
+  const desk = await openPage(browser);
+  assert.equal(await desk.page.locator('#cw-scroll-strip').isVisible(), false);
+  await desk.context.close();
+});

@@ -59,6 +59,8 @@ TELEGRAM_OFF_FILE = "telegram.off"
 # The newest usage limit numbers of any Claude Code on the host (host/statusline.py).
 SHARED_USAGE_FILE = "_usage"
 MAX_STATUS_BYTES = 4096
+MAX_PICTURE_LIST_BYTES = 256 * 1024
+MAX_PICTURES = 60
 START_SCRIPT = os.environ.get("START_SCRIPT", "")
 
 
@@ -506,13 +508,71 @@ def clean_window(window):
     return {"percent": window["percent"], "resetsAt": clean_number(window.get("resetsAt"), 0, 1e11)}
 
 
-def read_status_file(name, kind="json"):
+def read_status_file(name, kind="json", limit=MAX_STATUS_BYTES):
     try:
         with open(os.path.join(STATUS_DIR, "%s.%s" % (name, kind)), encoding="utf-8") as handle:
-            data = json.loads(handle.read(MAX_STATUS_BYTES))
+            data = json.loads(handle.read(limit))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def picture_size(path):
+    """(width, height) from the start of a PNG, GIF or JPEG file; (None, None) for others."""
+    with open(path, "rb") as handle:
+        head = handle.read(26)
+        if head.startswith(b"\x89PNG\r\n\x1a\n") and len(head) >= 24:
+            return struct.unpack(">II", head[16:24])
+        if head[:4] == b"GIF8" and len(head) >= 10:
+            return struct.unpack("<HH", head[6:10])
+        if head[:2] != b"\xff\xd8":
+            return None, None
+        handle.seek(2)
+        while True:
+            block = handle.read(4)
+            if len(block) < 4 or block[0] != 0xff:
+                return None, None
+            kind, length = block[1], struct.unpack(">H", block[2:])[0]
+            # The start of a frame holds the size; C4, C8 and CC are other tables.
+            if 0xc0 <= kind <= 0xcf and kind not in (0xc4, 0xc8, 0xcc):
+                frame = handle.read(5)
+                if len(frame) < 5:
+                    return None, None
+                height, width = struct.unpack(">HH", frame[1:])
+                return width, height
+            handle.seek(max(0, length - 2), os.SEEK_CUR)
+
+
+def list_pictures(session):
+    """The picture files a session may have shown, newest first: those Claude read
+    (host/notify.py notes them) and the uploads."""
+    found = {}
+    noted = (read_status_file(session or DEFAULT_STATUS_FILE, "pictures", MAX_PICTURE_LIST_BYTES) or {}) \
+        if STATUS_DIR else {}
+    entries = noted.get("pictures")
+    for one in entries if isinstance(entries, list) else []:
+        if isinstance(one, dict) and isinstance(one.get("path"), str) and isinstance(one.get("read"), int):
+            found[one["path"]] = one["read"]
+    for entry in os.scandir(UPLOAD_DIR):
+        if entry.name.startswith("paste-") and entry.is_file():
+            found.setdefault(entry.path, int(entry.stat().st_mtime))
+    pictures = []
+    for path, seen in sorted(found.items(), key=lambda one: one[1], reverse=True):
+        real = resolve_download(path)
+        if real is None or not VIEW_TYPES.get(os.path.splitext(real)[1][1:].lower(), "").startswith("image/"):
+            continue
+        try:
+            status = os.stat(real)
+            # Written again since, so no longer the picture that was shown.
+            if status.st_mtime >= seen + 1:
+                continue
+            width, height = picture_size(real)
+        except OSError:
+            continue
+        pictures.append({"path": path, "size": status.st_size, "width": width, "height": height})
+        if len(pictures) == MAX_PICTURES:
+            break
+    return pictures
 
 
 def clean_usage(data):
@@ -808,6 +868,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_json(200, {"success": True, "status": read_status(session)})
 
+    def send_pictures(self, query):
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        session = urllib.parse.parse_qs(query).get("session", [""])[0]
+        if not SESSION_NAME.match(session):
+            self.send_failure(400, "bad_name", "No such session.")
+            return
+        self.send_json(200, {"success": True, "pictures": list_pictures(session)})
+
     def send_listing(self, query):
         if not self.headers.get(AUTH_HEADER):
             self.send_failure(401, "unauthorized", "Sign in again, then retry.")
@@ -914,6 +984,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if name == "status.json" and STATUS_DIR:
             self.send_status(url.query)
+            return
+        if name == "pictures.json":
+            self.send_pictures(url.query)
             return
         if name == "kind.json":
             self.send_kind(url.query)
