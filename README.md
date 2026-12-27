@@ -15,7 +15,7 @@
   <a href="https://paypal.me/gren9559"><img src="https://img.shields.io/badge/donate-PayPal-blue" alt="Donate with PayPal"></a>
 </p>
 
-![The terminal in a desktop browser: the tool bar with Menu, Keys, a text size slider, context and usage meters and File, above the terminal](docs/screenshot-desktop.png)
+![The terminal in a desktop browser: the tool bar with Menu, Sessions, Keys, a text size slider, context and usage meters and File, above the terminal](docs/screenshot-desktop.png)
 
 A small Docker container serves a terminal page. Each tab attaches to a tmux session on the
 **host**, and each session runs the AI agent you picked for it. Close the tab and the agent keeps
@@ -101,7 +101,7 @@ for it: tmux gets the new size, and you can keep typing with it open.
 
 | Agents tab | Phone |
 |---|---|
-| ![The menu panel beside the terminal, open on the Agents tab: Claude Code and Codex CLI chosen, Claude Code the default, Copilot CLI not installed with its install command](docs/screenshot-agents.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone: the tool bar and the row of keys above the terminal"> |
+| ![The menu panel beside the terminal, open on the Agents tab: Claude Code and Codex CLI chosen, Claude Code the default, Copilot CLI not installed with its install command](docs/screenshot-agents.png) | <img src="docs/screenshot-phone.png" width="260" alt="The page on a phone: the tool bar and the row of keys above the terminal, the File button and the text box for messages below it"> |
 
 The screenshots show a plain shell in a test container; on a real install the terminal runs the
 session's agent.
