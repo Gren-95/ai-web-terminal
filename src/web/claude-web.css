@@ -1734,6 +1734,37 @@ dialog#cw-file {
   -webkit-user-select: text;
 }
 
+/* Colours of code (code.js), the terminal's own of theme.js. */
+.cw-file-body pre {
+  --cw-code-comment: #8b93a1;
+  --cw-code-keyword: #c792ea;
+  --cw-code-string: #a5d6a7;
+  --cw-code-number: #f5d58a;
+  --cw-code-title: #82aaff;
+  --cw-code-name: #f07178;
+  --cw-code-type: #89ddff;
+}
+
+.cw-light .cw-file-body pre {
+  --cw-code-comment: #57606a;
+  --cw-code-keyword: #8250df;
+  --cw-code-string: #116329;
+  --cw-code-number: #7d4e00;
+  --cw-code-title: #0550ae;
+  --cw-code-name: #cf222e;
+  --cw-code-type: #1b7c83;
+}
+
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--cw-code-comment); }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-bullet { color: var(--cw-code-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-code { color: var(--cw-code-string); }
+.hljs-number, .hljs-literal, .hljs-symbol { color: var(--cw-code-number); }
+.hljs-title, .hljs-section, .hljs-link { color: var(--cw-code-title); }
+.hljs-name, .hljs-tag, .hljs-attr, .hljs-variable, .hljs-template-variable, .hljs-deletion { color: var(--cw-code-name); }
+.hljs-type, .hljs-built_in, .hljs-attribute, .hljs-selector-class, .hljs-selector-id { color: var(--cw-code-type); }
+.hljs-section, .hljs-strong { font-weight: 600; }
+.hljs-emphasis { font-style: italic; }
+
 .cw-viewer-position {
   position: absolute;
   top: 12px;

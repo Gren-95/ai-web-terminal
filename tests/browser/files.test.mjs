@@ -211,6 +211,48 @@ const attach = async (page, files, selector = 'button.cw-attach') => {
 };
 const textFile = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('x') });
 
+test('should colour code by the name of the file, and let nothing but colours in', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  const fetched = [];
+  page.on('request', (request) => { if (/highlight\.js/.test(request.url())) { fetched.push(request.url()); } });
+  assert.equal(await page.evaluate(() => typeof window.hljs), 'undefined', 'not before it is needed');
+  const folder = `${FILES_DIR}/code`;
+  mkdirSync(folder, { recursive: true });
+  const show = async (name, text) => {
+    writeFileSync(`${folder}/${name}`, text);
+    await page.evaluate((path) => window.claudeWeb.openFile(path), `${folder}/${name}`);
+    await page.waitForFunction((title) => document.querySelector('#cw-file[open] h2')?.textContent === title, name);
+    await page.waitForTimeout(300);
+    const pre = page.locator('#cw-file pre');
+    assert.equal(await pre.textContent(), text, name);
+    return pre.evaluate((element) => ({ language: element.dataset.language, spans: element.querySelectorAll('span').length }));
+  };
+  for (const [name, text, language] of [
+    ['a.py', 'def f(x):\n    return "é" + str(1)  # note\n', 'py'],
+    ['b.yaml', 'key: value\nlist:\n  - 1\n', 'yaml'],
+    ['Dockerfile', 'FROM alpine\nRUN true\n', 'dockerfile'],
+    ['app.service', '[Unit]\nAfter=network.target\n', 'ini'],
+    ['run', '#!/bin/sh\nif true; then echo "hi"; fi\n', 'bash'],
+  ]) {
+    const shown = await show(name, text);
+    assert.equal(shown.language, language, name);
+    assert.ok(shown.spans > 0, name);
+  }
+  await show('evil.html', '<img src=x onerror="window.bad = 1"><script>window.bad = 1</script>');
+  assert.equal(await page.locator('#cw-file pre :not(span)').count(), 0);
+  assert.equal(await page.evaluate(() => window.bad), undefined);
+  assert.equal((await show('notes.txt', 'if this then that')).spans, 0);
+  assert.equal((await show('big.js', 'var a = 1;\n'.repeat(20000))).spans, 0, 'too long');
+  // Were highlight.js ever to let markup through, the text stays plain.
+  await page.evaluate(() => { window.hljs.highlight = () => ({ value: '<img src=x>var a' }); });
+  assert.equal((await show('c.js', 'var a')).spans, 0);
+  assert.equal(await page.locator('#cw-file pre img').count(), 0);
+  assert.equal(fetched.length, 1);
+  assert.match(fetched[0], /\?v=/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('should keep attached files at the message box on a phone and send them with the message', async () => {
   const { page, context, errors } = await openPage(browser, { phone: true });
   await page.evaluate(() => {

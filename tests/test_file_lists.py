@@ -9,8 +9,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-# In the head of the page (inject_script.py), or on a page of its own.
-NOT_LISTED = {"device-session.js", "socket.js", "idle-page.js"}
+# In the head of the page (inject_script.py), on a page of its own, or fetched when needed (code.js).
+NOT_LISTED = {"device-session.js", "socket.js", "idle-page.js", "highlight.js"}
 
 
 class FileLists(unittest.TestCase):

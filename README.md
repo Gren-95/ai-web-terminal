@@ -168,4 +168,5 @@ If this saves you time, you can [donate with PayPal](https://paypal.me/gren9559)
 
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). Code in the file preview is coloured by
+[highlight.js](https://highlightjs.org), under the [BSD 3-Clause licence](src/web/highlight-LICENSE.txt).

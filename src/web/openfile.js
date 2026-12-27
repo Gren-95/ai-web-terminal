@@ -115,6 +115,9 @@
       content.appendChild(note('Only the beginning is shown. Download it for the rest.'));
     }
     showDialog(path, content, false);
+    if (text) {
+      window.claudeWeb.colourCode(pre, nameOf(path));
+    }
   }
 
   async function loadPicture(path) {

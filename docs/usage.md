@@ -186,7 +186,8 @@ it, and a path can also be typed.
 
 - Pictures open over the whole page in full size. Swipe, or use the arrow keys, for the others in
   the folder; the wheel zooms.
-- Video, sound and text play and show in a dialog. A PDF opens in a tab of its own.
+- Video, sound and text play and show in a dialog, code and configuration in colours (by the file's
+  name, up to 200 KB). A PDF opens in a tab of its own.
 - Web pages and SVG drawings show as text, so nothing in a file can run in this page. What cannot
   be shown can be downloaded.
 
