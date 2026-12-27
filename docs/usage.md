@@ -137,7 +137,12 @@ If text is selected in the terminal, that selection is shown instead.
   message and presses Enter (Ctrl+Enter does the same). Files attached with the File button wait above
   the box, each with a button to remove it, and go along with the message. Several lines go as one paste, so Claude
   Code takes them as one message. With the box empty, Send is the Enter key. An unsent message
-  is kept when the page is loaded again. Tap the terminal to type straight into it instead.
+  is kept when the page is loaded again. Only this box opens the phone's keyboard; the Ctrl and Alt
+  keys do too, for the letter that goes with them.
+- When Claude Code asks something (may it run a command, which of these do you want), its answers
+  are buttons above the text box, also those with ticks and a next question.
+- Pinch the terminal to zoom in on it, and drag to move around; the bar and the text box stay as they
+  are. The size of the text, and with it how much fits on a line, only changes with the slider.
 - The speech bubble beside it opens a row of quick replies (yes, continue, /compact), each sent with
   one press. The pencil at the end of the row changes them; they are kept in this browser.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered

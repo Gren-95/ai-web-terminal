@@ -66,6 +66,9 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   height: auto;
+  /* Zoomed in, only this part of it shows; two fingers are the page's own business (touch.js). */
+  overflow: hidden;
+  touch-action: none;
   /* ttyd centres the container with auto margins, which shrinks a flex item to its content. */
   width: 100%;
   margin: 0;
@@ -1482,6 +1485,70 @@ dialog.cw-dialog:focus {
 
   #cw-replies[hidden] {
     display: none;
+  }
+
+  /* Claude's question and its answers, one below the other (answers.js). */
+  #cw-answers {
+    flex: 1 0 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-sizing: border-box;
+    max-height: calc(var(--cw-viewport-height, 100vh) * 0.45);
+    overflow-y: auto;
+  }
+
+  #cw-answers[hidden] {
+    display: none;
+  }
+
+  #cw-answers p {
+    margin: 2px 4px;
+    color: var(--cw-text);
+    font: 600 15px/1.35 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  #cw-compose #cw-answers button {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--cw-border);
+    background: var(--cw-field);
+    color: var(--cw-text);
+    font: 15px/1.35 system-ui, sans-serif;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  #cw-compose #cw-answers button[aria-checked="true"] {
+    border-color: var(--cw-on-edge);
+    background: var(--cw-on);
+  }
+
+  #cw-compose #cw-answers button[aria-checked] > span:first-child::before {
+    content: "☐ ";
+  }
+
+  #cw-compose #cw-answers button[aria-checked="true"] > span:first-child::before {
+    content: "☑ ";
+  }
+
+  #cw-compose #cw-answers button.cw-answer-next {
+    align-items: center;
+    border-color: transparent;
+    background: var(--cw-on-edge);
+    color: var(--cw-page);
+  }
+
+  .cw-answer-about {
+    color: var(--cw-muted);
+    font-size: 13px;
   }
 
   #cw-compose #cw-replies button {
