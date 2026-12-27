@@ -93,7 +93,9 @@
     input.value = '';
   });
   document.body.appendChild(input);
-  window.claudeWeb.bar.addButton('File', 'Upload a file or image (or paste one with Ctrl+V)', function () {
+  // In the bar; on phones beside the message box (compose.js).
+  window.claudeWeb.fileButton = window.claudeWeb.bar.addButton('File', 'Upload a file or image (or paste one with Ctrl+V)', function () {
     input.click();
   }, 'upload');
+  window.claudeWeb.fileButton.classList.add('cw-attach');
 })();

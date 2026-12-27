@@ -45,10 +45,10 @@ working; open the page again, on any device, and you are back where you left off
 - **First run:** the menu opens on its Agents tab. It shows which agents are installed on the
   host and gives the install command for the others. Tick the ones this server should offer and
   pick the default.
-- **Switching:** new sessions start the default. With two or more chosen, the Sessions tab lets a
+- **Switching:** new sessions start the default. With two or more chosen, the Sessions dialog lets a
   new session start any of them, and lists which agent each session runs. A session keeps its
   agent; when the agent exits, a shell is left in its place.
-- **Usage:** a press on the tool bar meters types the session agent's own usage command.
+- **Usage:** a press on the tool bar meters opens the details; from there, the session agent's own usage command.
 - **Commands:** each agent starts with the command named as its id (`claude`, `codex`,
   `gemini`...). `AGENT_COMMAND_<id>` in `host/start.conf` adds options or a full path.
 
@@ -56,6 +56,7 @@ working; open the page again, on any device, and you are back where you left off
 
 **Wherever you are**
 
+- A Sessions button switches between the running ones, or starts another.
 - Sessions outlive the tab, the container and the network: tmux runs on the host in its own
   systemd scope, and the page reconnects by itself after a restart, a network change or a phone
   waking up.
@@ -93,9 +94,9 @@ for it: tmux gets the new size, and you can keep typing with it open.
 | Menu tab | What is in it |
 |---|---|
 | Settings | Theme (as the browser is set, light or dark), font, tool bar below the terminal, swipe keys, bell notifications, meters, screen wake lock |
-| Sessions | The running sessions and their agents, a new session with any chosen agent; below them, the devices allowed to attach without an attach notification |
 | Agents | The agents this server offers, which are installed, and the default |
 | Files | The file browser; below it, the screen as plain text to copy |
+| Devices | The devices allowed to attach without an attach notification |
 | About | Version, signed-in user, links |
 
 | Agents tab | Phone |

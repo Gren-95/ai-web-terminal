@@ -109,24 +109,26 @@ test('should put the tool bar above the terminal by default, and below when swit
   await context.close();
 });
 
-test('should keep Menu, Keys and File in place on a phone, with the keys in a row next to the terminal', async () => {
+test('should keep Menu and Keys in the bar and File by the message box on a phone, with the keys in a row next to the terminal', async () => {
   const { page, context } = await openPage(browser, { phone: true });
   const layout = await page.evaluate(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect();
     const menu = box('#cw-bar button[aria-label="Open the menu"]');
-    const file = box('#cw-bar button[aria-label^="Upload a file"]');
+    const file = box('#cw-compose button[aria-label^="Upload a file"]');
     const group = document.getElementById('cw-keys');
     const edge = group.getBoundingClientRect();
-    return { menuLeft: menu.left, fileRight: window.innerWidth - file.right,
+    return { menuLeft: menu.left, fileLeft: file.left, fileBeforeText: box('#cw-compose-text').left - file.right,
+      bar: [...document.querySelectorAll('#cw-bar button')].filter((b) => !b.classList.contains('cw-key') && b.checkVisibility()).length,
       keysBelow: group.getBoundingClientRect().top >= menu.bottom,
       // Seven whole keys across, none cut off at the edge; the rest a swipe away.
       whole: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left >= edge.left - 1 && r.right <= edge.right + 1; }).length,
       cut: [...group.children].filter((key) => { const r = key.getBoundingClientRect(); return r.left < edge.right - 1 && r.right > edge.right + 1; }).length };
   });
-  assert.ok(layout.menuLeft < 20 && layout.fileRight < 20 && layout.keysBelow, JSON.stringify(layout));
+  assert.ok(layout.menuLeft < 20 && layout.fileLeft < 20 && layout.fileBeforeText >= 0 && layout.keysBelow, JSON.stringify(layout));
+  assert.equal(layout.bar, 3, 'Menu, Sessions and Keys: ' + JSON.stringify(layout));
   assert.deepEqual([layout.whole, layout.cut], [7, 0], JSON.stringify(layout));
   const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).map((l) => l.textContent));
-  assert.deepEqual(labels, [], 'Menu, Keys and File are icons');
+  assert.deepEqual(labels, [], 'only icons');
   await context.close();
 });
 
@@ -144,7 +146,7 @@ test('should keep Menu, Keys and File in place while the key buttons open betwee
         groupWidth: group.clientWidth, canScroll: group.scrollWidth > group.clientWidth };
     });
     const closed = await layout();
-    assert.ok(closed.menuLeft < 20 && closed.keysAfterMenu < 20 && closed.fileRight < 20, JSON.stringify(closed));
+    assert.ok(closed.menuLeft < 20 && closed.keysAfterMenu > 0 && closed.fileRight < 20, JSON.stringify(closed));
     assert.equal(closed.groupWidth, 0);
     await showKeys(page);
     const open = await layout();
@@ -153,7 +155,7 @@ test('should keep Menu, Keys and File in place while the key buttons open betwee
     assert.ok(open.groupLeft >= 0 && open.groupRight >= 0, JSON.stringify(open));
     assert.equal(open.canScroll, phone);
     const labels = await page.evaluate(() => [...document.querySelectorAll('#cw-bar .cw-bar-label')].filter((label) => label.checkVisibility()).length);
-    assert.equal(labels, phone ? 0 : 3);
+    assert.equal(labels, phone ? 0 : 4);
     await context.close();
   }
 });

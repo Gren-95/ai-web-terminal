@@ -7,7 +7,7 @@ before(async () => { browser = await openBrowser(); });
 after(async () => { await browser.close(); });
 
 const BOX = '#cw-compose-text';
-const SEND = '#cw-compose button';
+const SEND = '#cw-compose button[aria-label="Send"]';
 
 // Where the parts of the page are, from top to bottom.
 function layout(page) {

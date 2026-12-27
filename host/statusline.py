@@ -83,16 +83,34 @@ def limit_window(limits, key):
     return {"percent": window["used_percentage"], "resetsAt": number(window.get("resets_at"))}
 
 
+def context_tokens(context):
+    """Tokens the last request filled the context window with, or None before the first one."""
+    usage = context.get("current_usage")
+    if not isinstance(usage, dict):
+        return None
+    parts = [number(usage.get(key)) for key in
+             ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")]
+    return None if all(part is None for part in parts) else sum(part or 0 for part in parts)
+
+
 def build_status(data):
-    """The numbers the tool bar shows, taken from Claude Code's status line JSON."""
+    """What the tool bar meters and their dialog show, taken from Claude Code's status line JSON."""
     context = data.get("context_window") if isinstance(data.get("context_window"), dict) else {}
     model = data.get("model") if isinstance(data.get("model"), dict) else {}
+    cost = data.get("cost") if isinstance(data.get("cost"), dict) else {}
+    effort = data.get("effort") if isinstance(data.get("effort"), dict) else {}
     limits = data.get("rate_limits")
     return {
         "updated": int(time.time()),
         "model": model.get("display_name") if isinstance(model.get("display_name"), str) else None,
         "context": {"percent": number(context.get("used_percentage")),
-                    "size": number(context.get("context_window_size"))},
+                    "size": number(context.get("context_window_size")),
+                    "tokens": context_tokens(context)},
+        "effort": effort.get("level") if isinstance(effort.get("level"), str) else None,
+        "session": {"costUsd": number(cost.get("total_cost_usd")),
+                    "durationMs": number(cost.get("total_duration_ms")),
+                    "linesAdded": number(cost.get("total_lines_added")),
+                    "linesRemoved": number(cost.get("total_lines_removed"))},
         "usage": {"fiveHour": limit_window(limits, "five_hour"),
                   "sevenDay": limit_window(limits, "seven_day")},
     }

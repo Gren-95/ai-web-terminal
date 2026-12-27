@@ -110,7 +110,7 @@ export async function openMenu(page) {
   await page.waitForFunction(() => document.getElementById('cw-menu').getAnimations().length === 0);
 }
 
-// Opens the menu on one of its tabs: Settings, Sessions (with Devices), Files (with Copy text) or About.
+// Opens the menu on one of its tabs: Settings, Devices, Files (with Copy text) or About.
 // In CI, with every file's browser starting at once right after the rig, the menu has been seen
 // to open and then be gone before the tab could be pressed (the page reloading itself while the
 // upload endpoint was still starting is the likeliest cause, not confirmed). So it is opened
@@ -129,6 +129,12 @@ export async function openTab(page, name) {
       await pageReady(page);
     }
   }
+}
+
+// Opens the dialog of the Sessions button and waits for its list.
+export async function openSessions(page) {
+  await page.click('#cw-bar button[aria-label="Switch to another session"]');
+  await page.waitForSelector('#cw-sessions-dialog[open] #cw-sessions li a');
 }
 
 export async function closeMenu(page) {

@@ -34,6 +34,17 @@
   row.appendChild(send);
   document.body.appendChild(row);
 
+  // On phones the File button is here, where a message is written, and not in the full bar.
+  var file = window.claudeWeb.fileButton;
+  var fileHome = file.parentNode;
+  window.claudeWeb.bar.onLayout(function (isPhone) {
+    if (isPhone) {
+      row.insertBefore(file, text);
+    } else {
+      fileHome.appendChild(file);
+    }
+  });
+
   // As high as the message, up to the limit in the stylesheet, where it starts to scroll.
   function fitHeight() {
     text.style.height = 'auto';

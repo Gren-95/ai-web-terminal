@@ -15,10 +15,10 @@ the default session, unless another device is attached to it right then: it star
 its own instead, named after the kind of device (`phone`, `tablet`, `desktop`, then `phone2` and
 so on), so two devices never share one screen by surprise. From then on the plain address opens
 that session again on that device. Opening a session by its address, or choosing one in the
-Sessions tab, makes it the device's session.
+Sessions dialog, makes it the device's session.
 
-- The Sessions tab of the menu lists the running sessions with their working directory
-  and last activity, opens or creates one, and can rename or end them.
+- The Sessions button in the tool bar lists the running sessions with their working directory
+  and last activity. A press on one switches to it; the dialog also creates, renames and ends them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
 - From SSH, attach to the same session with `tmux attach -t claude-web`.
 - Closing a tab never ends a session. End one by leaving the agent and the shell, or with
@@ -33,15 +33,15 @@ Qwen Code, Grok Build, Amp, Crush or Aider. When the agent exits, a shell is lef
   It lists every agent, whether it is installed on the host, and for one that is not, the command
   that installs it (copy it into a session). Tick the agents this server should offer and pick
   the default. Until a choice is saved, sessions run Claude Code.
-- New sessions start the default agent. With two or more chosen, the Sessions tab has an Agent
+- New sessions start the default agent. With two or more chosen, the Sessions dialog has an Agent
   choice next to the new session name, and the session list says which agent each one runs.
 - A session keeps its agent; changing the choice affects only sessions started afterwards.
 - The choice is saved on the host in `host/agents` (`AGENTS_FILE` in `host/start.conf`), one id
   per line, the default first.
 - An agent starts with the command named as its id (`codex`, `gemini`...), found in `PATH` and
   `EXTRA_PATH`. `AGENT_COMMAND_<id>` in `host/start.conf` replaces it, for options or a full path.
-- The meters (below) come from Claude Code only. A press on them types the usage command of the
-  session's agent: `/usage` in Claude Code, Copilot CLI and Grok Build, `/status` in Codex CLI,
+- The meters (below) come from Claude Code only. The dialog they open has a button that types
+  the usage command of the session's agent: `/usage` in Claude Code, Copilot CLI and Grok Build, `/status` in Codex CLI,
   `/stats` in Gemini CLI, Qwen Code and OpenCode, `/tokens` in Aider. Amp and Crush have none.
 
 ## Context and usage meters
@@ -50,7 +50,10 @@ Two small meters in the tool bar show how full Claude Code's context window is (
 how much of the plan's usage limit is spent: `5h` or `7d`, whichever limit is closer to
 full. Each has a bar and the number; the bar turns amber from 70% and red from 90%. Hover
 for the details: model, reset times, and when the numbers were last updated. A press on the
-meters types `/usage` and Enter into the terminal, for the agent's own full view (see Agents).
+meters opens a dialog with the details: tokens in the context window, both usage limits and when
+they reset, model, effort, session time, lines changed, and what the session would cost at API
+prices (a subscription is not billed for it). **Open /usage** in it types that command into the
+terminal, for the agent's own full view (see Agents).
 
 The numbers come from Claude Code itself, through its status line feature:
 
@@ -117,6 +120,8 @@ If text is selected in the terminal, that selection is shown instead.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered
   with first: Esc, Shift+Tab, Up, Down, Enter, Ctrl+C, then Tab, Ctrl, Alt, Left and Right.
   The Keys button folds the row away, and the choice is kept.
+- The File button is beside the text box, and the text size slider in the menu settings; on wider
+  screens both are in the tool bar.
 - Swipe up or down on the terminal to scroll. In tmux or `less` the application scrolls;
   otherwise the terminal's own scrollback moves.
 - Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
@@ -124,8 +129,8 @@ If text is selected in the terminal, that selection is shown instead.
 - The tool bar is above the terminal; Tool bar below the terminal, in the menu settings, moves it down.
 - Ctrl and Alt are sticky: tap one, then type a character. Ctrl then R sends Ctrl+R.
 - The Menu button opens the menu as a panel over the lower part of the screen, with tabs:
-  Settings, Sessions (with Devices below), Files (with Copy text below) and About. The terminal keeps the upper part, resized
-  to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: theme (Browser, Light or Dark; Browser follows the device), font, tool bar position, keep the screen on (where the browser allows it) and notifications.
+  Settings, Agents, Files (with Copy text below), Devices and About. The terminal keeps the upper part, resized
+  to fit, and can be typed into with the menu open; Menu again, the close button or Esc closes it. Settings holds: text size, theme (Browser, Light or Dark; Browser follows the device), font, tool bar position, keep the screen on (where the browser allows it) and notifications.
 - Add the page to the home screen to run it fullscreen as an app.
 - The terminal shrinks to stay above the on-screen keyboard.
 

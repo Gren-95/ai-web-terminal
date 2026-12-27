@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { STATUS_DIR, closeMenu, menuEntry, openBrowser, openMenu, openPage, pageReady, showKeys, typeLine, waitForScreen } from './helpers.mjs';
+import { STATUS_DIR, closeMenu, menuEntry, openBrowser, openMenu, openPage, pageReady, screenText, showKeys, typeLine, waitForScreen } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -49,22 +49,18 @@ test('should show context and usage meters and follow new numbers', async () => 
   await context.close();
 });
 
-test('should sit before the File button and stay inside the bar on a phone', async () => {
+test('should stay inside the bar on a phone, after the buttons', async () => {
   saveStatus('meters_b', { context: 50, fiveHour: 20 });
   const { page, context } = await openPage(browser, { phone: true, path: '/?arg=meters_b' });
   await page.waitForFunction(() => document.querySelector('#cw-meters .cw-meter-value')?.textContent === '50%');
   const layout = await page.evaluate(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-    return { metersRight: box('#cw-meters').right, metersLeft: box('#cw-meters').left,
-      fileLeft: box('#cw-bar button[aria-label^="Upload a file"]').left,
-      fileRight: box('#cw-bar button[aria-label^="Upload a file"]').right,
-      keysRight: box('#cw-bar button[aria-controls="cw-keys"]').right, width: window.innerWidth,
+    return { left: box('#cw-meters').left, right: box('#cw-meters').right, width: window.innerWidth,
+      keysRight: box('#cw-bar button[aria-controls="cw-keys"]').right,
       rows: [...document.querySelectorAll('#cw-meters .cw-meter')].filter((m) => m.checkVisibility()).map((m) => Math.round(m.getBoundingClientRect().top)) };
   });
-  // The keys have their own row on a phone, so the meters stay, between Keys and File.
-  assert.ok(layout.metersLeft >= layout.keysRight && layout.metersRight <= layout.fileLeft, JSON.stringify(layout));
+  assert.ok(layout.left >= layout.keysRight && layout.right <= layout.width, JSON.stringify(layout));
   assert.ok(layout.rows.length === 2 && layout.rows[1] > layout.rows[0], 'context and usage one above the other: ' + JSON.stringify(layout));
-  assert.ok(layout.fileRight <= layout.width, JSON.stringify(layout));
   await showKeys(page);
   assert.equal(await page.locator('#cw-meters').isVisible(), true);
   await context.close();
@@ -137,19 +133,64 @@ test('should show a usage window whose reset time has passed as started again', 
   await context.close();
 });
 
-test('should type /usage into the terminal when the meters are pressed', async () => {
-  saveStatus('meters_g', { context: 30, fiveHour: 10 });
+test('should open a dialog with the details when the meters are pressed, and follow new numbers', async () => {
+  const full = (percent, tokens = percent * 10000) => writeFileSync(`${STATUS_DIR}/meters_g.json`, JSON.stringify({
+    updated: now(), model: 'Opus', effort: 'high', context: { percent, size: 1000000, tokens },
+    usage: { fiveHour: { percent: 10, resetsAt: now() + 7830 }, sevenDay: { percent: 91, resetsAt: now() + 3 * 86400 + 7230 } },
+    session: { costUsd: 12.345, durationMs: 5400000, linesAdded: 120, linesRemoved: 7 }
+  }));
   for (const phone of [false, true]) {
-    const { page, context } = await openPage(browser, { phone, path: '/?arg=meters_g' });
+    full(30);
+    const { page, context, errors } = await openPage(browser, { phone, path: '/?arg=meters_g' });
     await page.waitForFunction(() => document.querySelector('#cw-meters .cw-meter-value')?.textContent === '30%');
-    const button = page.getByRole('button', { name: 'Context window used 30%, Usage limit used 10%' });
-    assert.equal(await button.getAttribute('aria-describedby'), 'cw-meters-hint');
-    // cat repeats each line it gets, so the line shows twice once the Enter has gone too.
-    await typeLine(page, 'cat', { returns: false });
-    await page.waitForTimeout(300);
+    const button = page.getByRole('button', { name: 'Context window used 30%, Usage limit used 91%' });
+    assert.equal(await button.getAttribute('aria-haspopup'), 'dialog');
     await button.click();
-    await waitForScreen(page, /^\/usage\n\/usage$/m);
-    await page.keyboard.press('Control+C');
+    const dialog = page.getByRole('dialog', { name: 'Context and usage' });
+    await dialog.waitFor();
+    const limits = await dialog.locator('.cw-usage-limit').evaluateAll((rows) => rows.map((row) =>
+      [row.dataset.level, ...[...row.querySelectorAll('span')].map((part) => part.textContent)]));
+    assert.deepEqual(limits[0], ['ok', 'Context window', '30%', '300k of 1M tokens']);
+    assert.deepEqual(limits[1].slice(0, 3), ['ok', '5-hour limit', '10%']);
+    assert.match(limits[1][3], /^Resets .+, in 2 h (10|11) min$/);
+    assert.deepEqual(limits[2].slice(0, 3), ['danger', '7-day limit', '91%']);
+    assert.match(limits[2][3], /, in 3 d 2 h$/);
+    assert.deepEqual(await dialog.locator('dt, dd').allTextContents(), ['Model', 'Opus', 'Effort', 'high',
+      'Session time', '1 h 30 min', 'Lines changed', '+120 −7', 'Cost at API prices', '$12.35']);
+    const box = await dialog.boundingBox();
+    const view = page.viewportSize();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= view.width && box.y + box.height <= view.height);
+    full(55);
+    await askAgain(page);
+    await dialog.getByText('550k of 1M tokens').waitFor();
+    // Counted against a smaller auto-compact window: no "of 1M" that contradicts the percentage.
+    full(57, 228000);
+    await askAgain(page);
+    await dialog.getByText('228k tokens, measured against the auto-compact window (the model holds 1M)').waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await button.or(page.locator('#cw-meters')).first().click();
+    await dialog.waitFor();
+    await page.mouse.click(3, 3);
+    await dialog.waitFor({ state: 'hidden' });
+    assert.doesNotMatch(await screenText(page), /usage/, 'nothing typed');
+    assert.deepEqual(errors, []);
     await context.close();
   }
+});
+
+test('should leave out what is not known in the dialog, and type the usage command from it', async () => {
+  saveStatus('meters_h', { context: 30 });
+  const { page, context } = await openPage(browser, { path: '/?arg=meters_h' });
+  await page.waitForFunction(() => document.querySelector('#cw-meters .cw-meter-value')?.textContent === '30%');
+  // cat repeats each line it gets, so the line shows twice once the Enter has gone too.
+  await typeLine(page, 'cat', { returns: false });
+  await page.waitForTimeout(300);
+  await page.click('#cw-meters');
+  assert.deepEqual(await page.locator('#cw-usage dt').allTextContents(), ['Model']);
+  await page.getByRole('button', { name: 'Open /usage' }).click();
+  await page.locator('#cw-usage').waitFor({ state: 'hidden' });
+  await waitForScreen(page, /^\/usage\n\/usage$/m);
+  await page.keyboard.press('Control+C');
+  await context.close();
 });
