@@ -16,7 +16,11 @@ spec.loader.exec_module(statusline)
 
 SAMPLE = {
     "session_id": "abc", "model": {"id": "m", "display_name": "Opus"},
-    "context_window": {"context_window_size": 200000, "used_percentage": 41.6, "remaining_percentage": 58.4},
+    "context_window": {"context_window_size": 200000, "used_percentage": 41.6, "remaining_percentage": 58.4,
+                       "current_usage": {"input_tokens": 200, "output_tokens": 900,
+                                         "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 80000}},
+    "effort": {"level": "high"},
+    "cost": {"total_cost_usd": 1.25, "total_duration_ms": 90000, "total_lines_added": 12, "total_lines_removed": 3},
     "rate_limits": {"five_hour": {"used_percentage": 17.2, "resets_at": 1700003600},
                     "seven_day": {"used_percentage": 5, "resets_at": 1700600000}},
 }
@@ -55,7 +59,9 @@ class StatuslineTest(unittest.TestCase):
     def test_should_save_numbers_for_default_session_and_print_summary(self):
         self.assertEqual(self.run_main(SAMPLE), SUMMARY)
         status = self.saved("_default")
-        self.assertEqual(status["context"], {"percent": 41.6, "size": 200000})
+        self.assertEqual(status["context"], {"percent": 41.6, "size": 200000, "tokens": 83200})
+        self.assertEqual(status["effort"], "high")
+        self.assertEqual(status["session"], {"costUsd": 1.25, "durationMs": 90000, "linesAdded": 12, "linesRemoved": 3})
         self.assertEqual(status["usage"]["fiveHour"], {"percent": 17.2, "resetsAt": 1700003600})
         self.assertEqual(status["usage"]["sevenDay"], {"percent": 5, "resetsAt": 1700600000})
         self.assertEqual(status["model"], "Opus")

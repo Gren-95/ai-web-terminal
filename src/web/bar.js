@@ -240,7 +240,19 @@
     refit();
   }
 
+  // Calls back now and whenever it changes with whether this is a phone's layout, for what has
+  // its place in the bar only on wider screens.
+  function onLayout(callback) {
+    PHONE.addEventListener('change', function () {
+      callback(PHONE.matches);
+      refit();
+    });
+    callback(PHONE.matches);
+    refit();
+  }
+
   window.claudeWeb.bar = {
+    onLayout: onLayout,
     addButton: addButton,
     addWidget: addWidget,
     isOnTop: isOnTop,

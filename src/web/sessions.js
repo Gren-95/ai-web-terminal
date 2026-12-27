@@ -1,5 +1,5 @@
-// Sessions tab of the menu: lists the running tmux sessions, opens or creates one, and
-// can rename or end them.
+// Sessions button in the tool bar and its dialog: lists the running tmux sessions, switches to
+// one with a press or creates one, and can rename or end them.
 // A session is chosen by the page URL: /?arg=name (no arg = the default session).
 (function () {
   'use strict';
@@ -89,20 +89,25 @@
       detail.textContent = describe(session);
       if (session.name === currentName) {
         link.setAttribute('aria-current', 'page');
+        // Already here: nothing to load again.
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          link.closest('dialog').close();
+        });
         name.textContent += ' (this tab)';
       }
       link.appendChild(name);
       link.appendChild(detail);
       item.appendChild(link);
       if (session.name) {
-        item.appendChild(makeAction('text', 'Rename session ' + label, function () {
+        item.appendChild(makeAction('pencil', 'Rename session ' + label, function () {
           var newName = window.prompt('New name for session ' + label + ' (letters, digits, underscores):');
           if (newName) {
             change('rename', { name: session.name, newName: newName.trim() }, 'Session renamed.');
           }
         }));
       }
-      item.appendChild(makeAction('close', 'End session ' + label, function () {
+      item.appendChild(makeAction('trash', 'End session ' + label, function () {
         if (window.confirm('End session ' + label + '? Everything running in it stops.')) {
           change('end', { name: session.name }, 'Session ended.');
         }
@@ -213,13 +218,15 @@
     if (!config.hasSessions) {
       return;
     }
-    buildPanel(window.claudeWeb.menu.addTab({
-      id: 'sessions', label: 'Sessions', icon: 'sessions', order: 1, onShow: function () {
-        // Agents chosen since are offered too.
-        window.claudeWeb.agents.whenLoaded(offerAgents);
-        refresh();
-      }
-    }));
+    var dialog = window.claudeWeb.makeModal('cw-sessions-dialog', 'Sessions');
+    buildPanel(dialog);
+    var button = window.claudeWeb.bar.addButton('Sessions', 'Switch to another session', function () {
+      // Agents chosen since are offered too.
+      window.claudeWeb.agents.whenLoaded(offerAgents);
+      refresh();
+      dialog.showModal();
+    }, 'sessions', 'start');
+    button.setAttribute('aria-haspopup', 'dialog');
     window.claudeWeb.agents.whenLoaded(offerAgents);
   });
 })();

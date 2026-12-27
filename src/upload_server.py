@@ -458,7 +458,9 @@ def read_status(session):
         return None
     data = data or {}
     context = data.get("context") if isinstance(data.get("context"), dict) else {}
+    session_totals = data.get("session") if isinstance(data.get("session"), dict) else {}
     model = data.get("model")
+    effort = data.get("effort")
     updated = clean_number(data.get("updated"), 0, 1e11)
     usage, usage_updated = clean_usage(data), updated
     shared_updated = clean_number(shared.get("updated"), 0, 1e11) if shared else None
@@ -468,7 +470,12 @@ def read_status(session):
         "updated": updated,
         "usageUpdated": usage_updated,
         "model": model[:MAX_LOGGED_TEXT] if isinstance(model, str) else None,
-        "context": {"percent": clean_number(context.get("percent"), 0, 100)},
+        "effort": effort[:MAX_LOGGED_TEXT] if isinstance(effort, str) else None,
+        "context": {"percent": clean_number(context.get("percent"), 0, 100),
+                    "size": clean_number(context.get("size"), 0, 1e11),
+                    "tokens": clean_number(context.get("tokens"), 0, 1e11)},
+        "session": {key: clean_number(session_totals.get(key), 0, 1e13)
+                    for key in ("costUsd", "durationMs", "linesAdded", "linesRemoved")},
         "usage": usage,
     }
 

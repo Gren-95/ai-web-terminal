@@ -1,7 +1,7 @@
 // Two meters in the tool bar: how full the Claude Code context window is, and how much of
 // the plan's usage limit is spent. The numbers come from host/statusline.py, which Claude
 // Code runs after every reply; the page asks the server for them every few seconds. A press on
-// them shows the usage in the session's agent (/usage in Claude Code).
+// them opens a dialog with the details.
 (function () {
   'use strict';
 
@@ -14,17 +14,17 @@
   var isWanted = window.localStorage.getItem(SETTING) !== 'off';
   var hasData = false;
 
-  // A button: a press types the usage command of the session's agent (/usage in Claude Code),
-  // which tells more than the two numbers.
+  // A button: a press opens the dialog with everything the two numbers leave out.
   var group = document.createElement('button');
   group.type = 'button';
   group.id = 'cw-meters';
+  group.setAttribute('aria-haspopup', 'dialog');
   group.setAttribute('aria-describedby', 'cw-meters-hint');
   group.hidden = true;
   var hint = document.createElement('span');
   hint.id = 'cw-meters-hint';
   hint.hidden = true;
-  hint.textContent = 'Shows the usage in the agent';
+  hint.textContent = 'Shows the details';
   group.appendChild(hint);
 
   function makeMeter(name) {
@@ -53,17 +53,20 @@
   var contextMeter = makeMeter('Context window used');
   var usageMeter = makeMeter('Usage limit used');
 
+  function levelOf(percent) {
+    return percent >= DANGER_PERCENT ? 'danger' : percent >= WARN_PERCENT ? 'warn' : 'ok';
+  }
+
   function showMeter(meter, label, percent, description) {
     meter.element.hidden = percent === null;
     if (percent === null) {
       return;
     }
     var rounded = Math.round(percent);
-    var level = percent >= DANGER_PERCENT ? 'danger' : percent >= WARN_PERCENT ? 'warn' : 'ok';
     meter.label.textContent = label;
     meter.fill.style.width = Math.min(100, percent) + '%';
     meter.value.textContent = rounded + '%';
-    meter.element.dataset.level = level;
+    meter.element.dataset.level = levelOf(percent);
     meter.element.title = description;
     meter.element.setAttribute('aria-valuenow', String(rounded));
     meter.element.setAttribute('aria-valuetext', description);
@@ -87,6 +90,13 @@
     return { percent: 0, resetsAt: null, wasReset: true };
   }
 
+  function describeTime(seconds) {
+    var when = new Date(seconds * 1000);
+    var isToday = when.toDateString() === new Date().toDateString();
+    var time = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return (isToday ? '' : when.toLocaleDateString([], { weekday: 'short' }) + ' ') + time;
+  }
+
   function describeReset(window) {
     if (window.wasReset) {
       return ', reset since';
@@ -94,11 +104,7 @@
     if (!window.resetsAt) {
       return '';
     }
-    var when = new Date(window.resetsAt * 1000);
-    var isToday = when.toDateString() === new Date().toDateString();
-    var time = when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    var day = isToday ? '' : when.toLocaleDateString([], { weekday: 'short' }) + ' ';
-    return ', resets ' + day + time;
+    return ', resets ' + describeTime(window.resetsAt);
   }
 
   function describeUsage(usage) {
@@ -146,6 +152,139 @@
       .filter(function (meter) { return !meter.element.hidden; })
       .map(function (meter) { return meter.element.getAttribute('aria-label') + ' ' + meter.value.textContent; })
       .join(', '));
+    latest = { status: status, age: ageSeconds, usageAge: usageAge };
+    if (details.open) {
+      showDetails();
+    }
+  }
+
+  // The dialog
+
+  var latest = null;
+  var details = window.claudeWeb.makeModal('cw-usage', 'Context and usage');
+
+  function add(parent, tag, className, text) {
+    var element = document.createElement(tag);
+    if (className) {
+      element.className = className;
+    }
+    if (text !== undefined) {
+      element.textContent = text;
+    }
+    parent.appendChild(element);
+    return element;
+  }
+
+  var limits = add(details, 'div', 'cw-usage-limits');
+  var facts = add(details, 'dl', 'cw-usage-facts');
+  var foot = add(details, 'div', 'cw-usage-foot');
+  var updatedText = add(foot, 'span');
+  var commandButton = add(foot, 'button', 'cw-usage-command');
+  commandButton.type = 'button';
+
+  function describeTokens(tokens) {
+    if (tokens >= 999500) {
+      return Number((tokens / 1e6).toFixed(2)) + 'M';
+    }
+    return tokens >= 1000 ? Math.round(tokens / 1000) + 'k' : String(tokens);
+  }
+
+  // Claude Code counts the percentage against the window it compacts at, which can be smaller
+  // than the model's. Then "of 1M" next to it would contradict it.
+  function describeContext(context) {
+    if (!context.tokens || !context.size) {
+      return '';
+    }
+    var tokens = describeTokens(context.tokens);
+    var size = describeTokens(context.size);
+    var isOfModel = Math.abs(context.tokens / context.size * 100 - context.percent) < 2;
+    return isOfModel ? tokens + ' of ' + size + ' tokens' :
+      tokens + ' tokens, measured against the auto-compact window (the model holds ' + size + ')';
+  }
+
+  function describeSpan(seconds) {
+    var minutes = Math.max(1, Math.round(seconds / 60));
+    var days = Math.floor(minutes / 1440);
+    var hours = Math.floor(minutes % 1440 / 60);
+    if (days) {
+      return days + ' d' + (hours ? ' ' + hours + ' h' : '');
+    }
+    return (hours ? hours + ' h ' : '') + (minutes % 60 || !hours ? minutes % 60 + ' min' : '').trim();
+  }
+
+  function addLimit(name, percent, note) {
+    var row = add(limits, 'div', 'cw-usage-limit');
+    var rounded = Math.round(percent);
+    row.dataset.level = levelOf(percent);
+    add(row, 'span', 'cw-usage-name', name);
+    add(row, 'span', 'cw-usage-percent', rounded + '%');
+    var track = add(row, 'div', 'cw-usage-track');
+    track.setAttribute('role', 'meter');
+    track.setAttribute('aria-label', name);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(rounded));
+    add(track, 'div', 'cw-usage-fill').style.width = Math.min(100, percent) + '%';
+    if (note) {
+      add(row, 'span', 'cw-usage-note', note);
+    }
+  }
+
+  function addWindow(name, window) {
+    if (window) {
+      addLimit(name, window.percent, window.wasReset ? 'Has reset since the last reply' : window.resetsAt ?
+        'Resets ' + describeTime(window.resetsAt) + ', in ' + describeSpan(window.resetsAt - Date.now() / 1000) : '');
+    }
+  }
+
+  function addFact(name, value) {
+    if (value) {
+      add(facts, 'dt', '', name);
+      add(facts, 'dd', '', value);
+    }
+  }
+
+  function showDetails() {
+    var status = latest.status;
+    var context = status.context;
+    var totals = status.session || {};
+    limits.textContent = '';
+    facts.textContent = '';
+    if (context.percent !== null) {
+      addLimit('Context window', context.percent, describeContext(context));
+    }
+    addWindow('5-hour limit', status.usage.fiveHour);
+    addWindow('7-day limit', status.usage.sevenDay);
+    addFact('Model', status.model);
+    addFact('Effort', status.effort);
+    addFact('Session time', totals.durationMs ? describeSpan(totals.durationMs / 1000) : '');
+    addFact('Lines changed', totals.linesAdded || totals.linesRemoved ?
+      '+' + (totals.linesAdded || 0) + ' \u2212' + (totals.linesRemoved || 0) : '');
+    // Claude Code counts this for subscriptions too, where nobody is billed for it.
+    addFact('Cost at API prices', totals.costUsd ? '$' + totals.costUsd.toFixed(2) : '');
+    facts.hidden = !facts.childElementCount;
+    // Context and limits can come from different sessions, so each has its own age.
+    var isApart = status.updated && status.usageUpdated && Math.abs(latest.age - latest.usageAge) > 90;
+    updatedText.textContent = isApart ?
+      'Session updated ' + describeAge(latest.age) + ', limits ' + describeAge(latest.usageAge) :
+      'Updated ' + describeAge(Math.min(latest.age, latest.usageAge));
+  }
+
+  async function openDetails() {
+    if (!latest) {
+      return;
+    }
+    showDetails();
+    commandButton.hidden = true;
+    details.showModal();
+    var usage = await usageCommand();
+    // Some agents have no such command.
+    if (!usage.command) {
+      return;
+    }
+    commandButton.hidden = false;
+    commandButton.textContent = 'Open ' + usage.command;
+    commandButton.title = 'Type ' + usage.command + ' into the terminal';
   }
 
   var ENTER_DELAY_MS = 50;
@@ -159,7 +298,7 @@
     if (!agent) {
       return { command: CLAUDE_USAGE };
     }
-    return { command: agent.usage, name: agent.name };
+    return { command: agent.usage };
   }
 
   // As if typed: the command, then Enter a moment later so it is not taken as part of it.
@@ -170,17 +309,12 @@
       return;
     }
     var usage = await usageCommand();
-    if (!usage.command) {
-      window.claudeWeb.showNotice(usage.name + ' has no command that shows its usage.', true);
-      return;
-    }
+    details.close();
     term.input(usage.command, true);
     setTimeout(function () { term.input('\r', true); }, ENTER_DELAY_MS);
-    if (window.matchMedia('(pointer: fine)').matches) {
-      term.focus();
-    }
   }
-  group.addEventListener('click', openUsage);
+  commandButton.addEventListener('click', openUsage);
+  group.addEventListener('click', openDetails);
 
   async function refresh() {
     if (document.visibilityState !== 'visible') {

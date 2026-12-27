@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { BASE_URL, openBrowser, openPage, openTab, pageReady, waitForScreen } from './helpers.mjs';
+import { BASE_URL, openBrowser, openPage, openSessions, pageReady, waitForScreen } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -44,17 +44,33 @@ test('should take the default session on a new device when no other device uses 
   await context.close();
 });
 
-test('should keep to a session opened by its address, and to the default one chosen in the Sessions tab', async () => {
+test('should keep to a session opened by its address, and to the default one chosen in the Sessions dialog', async () => {
   const { page, context } = await openPage(browser, { fresh: true, path: '/?arg=blog' });
   assert.equal(await kept(page), 'blog');
   await page.goto(BASE_URL + '/');
   await pageReady(page);
   assert.equal(new URL(page.url()).searchParams.get('arg'), 'blog');
-  await openTab(page, 'Sessions');
-  await page.waitForSelector('#cw-sessions li a');
+  await openSessions(page);
   await Promise.all([page.waitForURL(BASE_URL + '/'), page.click('#cw-sessions li a[href="/"]')]);
   await pageReady(page);
   assert.equal(await kept(page), '');
   assert.equal(new URL(page.url()).search, '', 'the default session, though another device uses it: it was chosen');
+  await context.close();
+});
+
+test('should switch sessions on a phone with two presses', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await openSessions(page);
+  const current = page.locator('#cw-sessions a[aria-current=page]');
+  assert.equal(await current.getAttribute('href'), '/');
+  await current.click();
+  await page.locator('#cw-sessions-dialog').waitFor({ state: 'hidden' });
+  assert.equal(new URL(page.url()).search, '', 'the session already shown: only closes');
+  await openSessions(page);
+  await Promise.all([page.waitForURL('**/?arg=blog'), page.click('#cw-sessions li a[href="/?arg=blog"]')]);
+  await pageReady(page);
+  await waitForScreen(page, /session-arg=blog/);
+  assert.equal(await kept(page), 'blog');
+  assert.deepEqual(errors, []);
   await context.close();
 });

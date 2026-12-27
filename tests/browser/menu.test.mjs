@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { closeMenu, menuEntry, openBrowser, openMenu, openPage, openTab, pageReady, screenText, typeLine } from './helpers.mjs';
+import { closeMenu, menuEntry, openBrowser, openMenu, openPage, openSessions, openTab, pageReady, screenText, typeLine } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -25,8 +25,7 @@ test('should change the text size with the slider in the tool bar and remember i
 
 test('should list sessions and open a new one from the picker', async () => {
   const { page, context } = await openPage(browser);
-  await openTab(page, 'Sessions');
-  await page.waitForSelector('#cw-sessions li a');
+  await openSessions(page);
   const links = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions li a')].map((a) => a.getAttribute('href')));
   assert.deepEqual(links, ['/', '/?arg=blog', '/?arg=other']);
   await page.fill('#cw-sessions input', 'bad name!');
@@ -40,8 +39,7 @@ test('should list sessions and open a new one from the picker', async () => {
 
 test('should show session details and send rename and end requests', async () => {
   const { page, context } = await openPage(browser);
-  await openTab(page, 'Sessions');
-  await page.waitForSelector('#cw-sessions li a');
+  await openSessions(page);
   const details = await page.evaluate(() => [...document.querySelectorAll('#cw-sessions .cw-session-detail')].map((e) => e.textContent));
   assert.match(details[1], /^0 tabs attached, active \d+ days ago, in \/srv\/blog$/);
   assert.equal(await page.locator('#cw-sessions button[aria-label="Rename session default"]').count(), 0);
@@ -170,19 +168,19 @@ test('should offer the menu sections as tabs, with arrow keys moving between the
   const { page, context } = await openPage(browser);
   await openMenu(page);
   const tabs = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tab]')].map((tab) => tab.textContent + ':' + tab.getAttribute('aria-selected')));
-  assert.deepEqual(await tabs(), ['Settings:true', 'Sessions:false', 'Files:false', 'About:false']);
-  // Devices is a section of Sessions, Copy text one of Files.
+  assert.deepEqual(await tabs(), ['Settings:true', 'Files:false', 'Devices:false', 'About:false']);
+  // Copy text is a section of Files.
   const sections = await page.evaluate(() => [...document.querySelectorAll('#cw-menu .cw-tab-section')]
     .map((section) => section.closest('[role=tabpanel]').id + ':' + section.querySelector('h3').textContent));
-  assert.deepEqual(sections.sort(), ['cw-panel-files:Copy text', 'cw-panel-sessions:Devices']);
+  assert.deepEqual(sections.sort(), ['cw-panel-files:Copy text']);
   const shownPanels = () => page.evaluate(() => [...document.querySelectorAll('#cw-menu [role=tabpanel]')].filter((panel) => !panel.hidden).map((panel) => panel.id));
   assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
   await page.locator('#cw-menu [role=tab]', { hasText: 'Settings' }).focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  assert.deepEqual(await shownPanels(), ['cw-panel-files']);
+  assert.deepEqual(await shownPanels(), ['cw-panel-devices']);
   await page.keyboard.press('ArrowLeft');
-  assert.deepEqual(await shownPanels(), ['cw-panel-sessions']);
+  assert.deepEqual(await shownPanels(), ['cw-panel-files']);
   await closeMenu(page);
   await openMenu(page);
   assert.deepEqual(await shownPanels(), ['cw-panel-settings']);
@@ -257,7 +255,7 @@ test('should lay the menu out in two columns on a phone and highlight switched-o
     const list = document.querySelector('#cw-menu .cw-menu-list').getBoundingClientRect().width;
     return [...document.querySelectorAll('#cw-menu .cw-menu-segmented, #cw-menu label.cw-menu-item')].map((e) => e.getBoundingClientRect().width / list);
   });
-  assert.equal(wide.length, 2);
+  assert.equal(wide.length, 3, 'theme, font, text size');
   assert.ok(wide.every((share) => share > 0.95), JSON.stringify(wide));
   const background = (text) => menuEntry(page, text).evaluate((e) => getComputedStyle(e).backgroundColor);
   const off = await background('Swipe sideways');
@@ -277,9 +275,9 @@ test('should keep the menu a single column on desktop', async () => {
   await context.close();
 });
 
-test('should allow a device seen lately from the Devices section, and remove it again', async () => {
+test('should allow a device seen lately from the Devices tab, and remove it again', async () => {
   const { page, context } = await openPage(browser);
-  await openTab(page, 'Sessions');
+  await openTab(page, 'Devices');
   const seen = page.locator('#cw-devices li', { hasText: 'phone-7' }).first();
   await seen.waitFor();
   assert.match(await seen.innerText(), /Tailscale/);
@@ -312,13 +310,16 @@ test('should keep the chosen text size when ttyd sends its own on connecting', a
       client.onMessage((message) => server.send(message));
     });
     const chosen = phone ? 11 : 19;
-    await page.locator('#cw-bar #cw-size input[type=range]').fill(String(chosen));
+    await page.locator('#cw-size input[type=range]').evaluate((input, size) => {
+      input.value = size;
+      input.dispatchEvent(new Event('input'));
+    }, String(chosen));
     for (let round = 0; round < 3; round += 1) {
       await page.reload();
       await pageReady(page);
       await page.waitForTimeout(400);
       assert.equal(await page.evaluate(() => window.term.options.fontSize), chosen, 'after loading again');
-      assert.equal(await page.locator('#cw-bar #cw-size input[type=range]').inputValue(), String(chosen));
+      assert.equal(await page.locator('#cw-size input[type=range]').inputValue(), String(chosen));
     }
     await context.close();
   }
@@ -366,4 +367,18 @@ test('should open the menu as a panel beside the terminal, which makes room for 
     if (process.env.OUT) { await openMenu(page); await page.screenshot({ path: `${process.env.OUT}/cw-panel-${phone ? 'phone' : 'desk'}.png` }); }
     await context.close();
   }
+});
+
+test('should have the text size in the menu on a phone, and in the tool bar on a desktop', async () => {
+  const phone = await openPage(browser, { phone: true });
+  assert.equal(await phone.page.locator('#cw-bar #cw-size').count(), 0);
+  await openMenu(phone.page);
+  const slider = phone.page.getByRole('slider', { name: 'Text size' });
+  assert.ok(await slider.isVisible());
+  await slider.fill('12');
+  assert.equal(await phone.page.evaluate(() => window.term.options.fontSize), 12);
+  await phone.context.close();
+  const desk = await openPage(browser);
+  assert.equal(await desk.page.locator('#cw-bar #cw-size').count(), 1);
+  await desk.context.close();
 });

@@ -1,5 +1,5 @@
 // Agents tab of the menu: the terminal AI agents this server runs (Claude Code, Codex CLI,
-// Gemini CLI...). New sessions start the default one; the Sessions tab can start the others.
+// Gemini CLI...). New sessions start the default one; the Sessions dialog can start the others.
 // The first time, before any is chosen, the menu opens on this tab by itself.
 // Other scripts use claudeWeb.agents: the list (whenLoaded) and the agent of this tab's
 // session (current), whose usage command the meters type.
@@ -202,7 +202,7 @@
     var intro = document.createElement('p');
     intro.className = 'cw-agents-intro';
     intro.textContent = 'The AI agents this server runs. New sessions start the default one; ' +
-      'the Sessions tab can start the others. A session keeps its agent.';
+      'the Sessions dialog can start the others. A session keeps its agent.';
     form = document.createElement('form');
     list = document.createElement('ul');
     form.appendChild(list);

@@ -9,7 +9,7 @@ after(async () => { await browser.close(); });
 test('should load without script errors and show the tool bar', async () => {
   const { page, context, errors } = await openPage(browser);
   const buttons = await page.evaluate(() => [...document.querySelectorAll('#cw-bar button')].filter((b) => b.checkVisibility({ visibilityProperty: true })).map((b) => b.textContent));
-  assert.deepEqual(buttons, ['Menu', 'Keys', 'File']);
+  assert.deepEqual(buttons, ['Menu', 'Sessions', 'Keys', 'File']);
   assert.deepEqual(errors, []);
   await context.close();
 });

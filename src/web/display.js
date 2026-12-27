@@ -1,4 +1,4 @@
-// Display settings: the text size, a slider in the tool bar; in the menu, the tool bar above or
+// Display settings: the text size, a slider in the tool bar (on phones, in the menu); in the menu, the tool bar above or
 // below the terminal and an optional screen wake lock. All are remembered per browser.
 (function () {
   'use strict';
@@ -32,7 +32,11 @@
   slider.max = String(MAX_FONT);
   slider.step = '1';
   slider.setAttribute('aria-label', 'Text size');
+  var sizeText = document.createElement('span');
+  sizeText.className = 'cw-size-text';
+  sizeText.textContent = 'Text size';
   size.appendChild(window.claudeWeb.icon('text'));
+  size.appendChild(sizeText);
   size.appendChild(slider);
   slider.addEventListener('input', function () {
     if (window.term) {
@@ -46,7 +50,14 @@
       window.term.focus();
     }
   });
-  window.claudeWeb.bar.addWidget(size, 'start');
+  bar.onLayout(function (isPhone) {
+    size.classList.toggle('cw-menu-item', isPhone);
+    if (isPhone) {
+      menu.addControl(size);
+    } else {
+      bar.addWidget(size, 'start');
+    }
+  });
 
   function showSize(term) {
     slider.value = String(term.options.fontSize);

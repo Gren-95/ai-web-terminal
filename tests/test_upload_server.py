@@ -666,14 +666,18 @@ class HttpTest(unittest.TestCase):
         return response.status, json.loads(data)
 
     def test_should_return_saved_status_for_default_and_named_session(self):
-        full = {"updated": 1700000000, "model": "Opus", "context": {"percent": 41.5, "size": 200000},
+        full = {"updated": 1700000000, "model": "Opus", "effort": "high",
+                "context": {"percent": 41.5, "size": 200000, "tokens": 83000},
+                "session": {"costUsd": 1.5, "durationMs": 60000, "linesAdded": 4, "linesRemoved": "many"},
                 "usage": {"fiveHour": {"percent": 17, "resetsAt": 1700003600}, "sevenDay": None}}
         self.write_status("_default", full)
         self.write_status("blog", dict(full, context={"percent": 80}))
         status, result = self.get_status()
         self.assertEqual(status, 200)
         self.assertEqual(result["status"], {
-            "updated": 1700000000, "usageUpdated": 1700000000, "model": "Opus", "context": {"percent": 41.5},
+            "updated": 1700000000, "usageUpdated": 1700000000, "model": "Opus", "effort": "high",
+            "context": {"percent": 41.5, "size": 200000, "tokens": 83000},
+            "session": {"costUsd": 1.5, "durationMs": 60000, "linesAdded": 4, "linesRemoved": None},
             "usage": {"fiveHour": {"percent": 17, "resetsAt": 1700003600}, "sevenDay": None}})
         _, result = self.get_status("?session=blog")
         self.assertEqual(result["status"]["context"]["percent"], 80)
@@ -688,7 +692,9 @@ class HttpTest(unittest.TestCase):
                                                  "sevenDay": {"percent": 5, "resetsAt": -1}}})
         _, result = self.get_status()
         self.assertEqual(result["status"], {
-            "updated": None, "usageUpdated": None, "model": None, "context": {"percent": None},
+            "updated": None, "usageUpdated": None, "model": None, "effort": None,
+            "context": {"percent": None, "size": None, "tokens": None},
+            "session": {"costUsd": None, "durationMs": None, "linesAdded": None, "linesRemoved": None},
             "usage": {"fiveHour": None, "sevenDay": {"percent": 5, "resetsAt": None}}})
 
     def test_should_take_the_newest_usage_limits_of_any_session(self):

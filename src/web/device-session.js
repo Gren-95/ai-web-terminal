@@ -1,7 +1,7 @@
 // Loaded in <head>, before ttyd connects: which session this device opens. A device keeps to
 // its own session. The first time, it takes the default one, unless another device is using
 // it now: then it starts a session of its own ("phone", "desktop"...), so two devices do not
-// share one screen by surprise. Opening a session by its address (?arg=name, the Sessions tab)
+// share one screen by surprise. Opening a session by its address (?arg=name, the Sessions dialog)
 // makes that one this device's.
 (function () {
   'use strict';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
-import { BASE_URL, STATUS_DIR, notice, openBrowser, openTab, pageReady, typeLine, waitForScreen } from './helpers.mjs';
+import { BASE_URL, STATUS_DIR, notice, openBrowser, openSessions, openTab, pageReady, typeLine, waitForScreen } from './helpers.mjs';
 
 let browser;
 before(async () => { browser = await openBrowser(); });
@@ -70,12 +70,11 @@ test('should not open the menu by itself once agents are chosen, nor save none',
   await context.close();
 });
 
-test('should start a new session with the agent chosen in the Sessions tab, and name each session\'s agent', async () => {
+test('should start a new session with the agent chosen in the Sessions dialog, and name each session\'s agent', async () => {
   const sessions = [{ name: '', attached: 1, activity: 1700000000, path: '/srv', agent: 'codex' },
     { name: 'blog', attached: 0, activity: 1700000000, path: '/srv/blog', agent: null }];
   const { page, context, posted } = await openWith({ agents: agentsAnswer({ claude: 1, codex: 2 }), sessions });
-  await openTab(page, 'Sessions');
-  await page.waitForSelector('#cw-sessions li a');
+  await openSessions(page);
   const details = await page.$$eval('#cw-sessions .cw-session-detail', (items) => items.map((item) => item.textContent));
   assert.match(details[0], /^Codex CLI, 1 tab attached/);
   assert.match(details[1], /^Claude Code, 0 tabs attached/, 'a session from before agents runs Claude Code');
@@ -90,7 +89,7 @@ test('should start a new session with the agent chosen in the Sessions tab, and 
 
 test('should leave the agent choice out with one agent, and start the default by opening', async () => {
   const { page, context, posted } = await openWith({ agents: agentsAnswer({ claude: 1 }) });
-  await openTab(page, 'Sessions');
+  await openSessions(page);
   assert.equal(await page.isVisible('#cw-sessions select'), false);
   await page.fill('#cw-sessions input[name=name]', 'notes');
   await Promise.all([page.waitForURL(BASE_URL + '/?arg=notes'), page.click('#cw-sessions button[type=submit]')]);
@@ -98,7 +97,7 @@ test('should leave the agent choice out with one agent, and start the default by
   await context.close();
 });
 
-test('should type the usage command of the session\'s agent when the meters are pressed', async () => {
+test('should type the usage command of the session\'s agent from the meters\' dialog', async () => {
   writeFileSync(`${STATUS_DIR}/agents_m.json`, JSON.stringify({ updated: Math.floor(Date.now() / 1000), model: 'x',
     context: { percent: 20, size: 1 }, usage: { fiveHour: null, sevenDay: null } }));
   for (const [agent, typed] of [['codex', '/status'], ['amp', null]]) {
@@ -109,10 +108,15 @@ test('should type the usage command of the session\'s agent when the meters are 
     await typeLine(page, 'cat', { returns: false });
     await page.waitForTimeout(300);
     await page.click('#cw-meters');
+    await page.waitForSelector('#cw-usage[open]');
+    const button = page.locator('#cw-usage .cw-usage-command');
     if (typed) {
+      await button.click();
       await waitForScreen(page, new RegExp('^' + typed + '\\n' + typed + '$', 'm'));
     } else {
-      await page.waitForFunction(() => /Amp has no command/.test(document.querySelector('[role=status]')?.textContent || ''));
+      await page.waitForTimeout(500);
+      assert.equal(await button.isVisible(), false, 'Amp has no such command');
+      await page.keyboard.press('Escape');
     }
     await page.keyboard.press('Control+C');
     await context.close();

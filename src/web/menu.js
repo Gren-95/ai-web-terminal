@@ -267,6 +267,11 @@
     list.appendChild(row);
   }
 
+  // An entry that is a control of its own, such as a slider.
+  function addControl(element) {
+    list.appendChild(element);
+  }
+
   var menuButton = window.claudeWeb.bar.addButton('Menu', 'Open the menu', function () {
     if (dialog.open) {
       dialog.close();
@@ -282,6 +287,7 @@
 
   window.claudeWeb.menu = {
     addTab: addTab,
+    addControl: addControl,
     addToggle: addToggle,
     addChoice: addChoice,
     addSegmented: addSegmented,
