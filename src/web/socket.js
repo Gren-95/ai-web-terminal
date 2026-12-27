@@ -10,6 +10,7 @@
   var messageListeners = [];
   var outgoingFilter = null;
   var current = null;
+  var nativeSend = function () {};
 
   function notify(listeners, event) {
     listeners.forEach(function (listener) { listener(event); });
@@ -28,7 +29,7 @@
     socket.addEventListener('close', function (event) { notify(closeListeners, event); });
     // Added before ttyd sets its own handler, so these run before ttyd acts on the message.
     socket.addEventListener('message', function (event) { notify(messageListeners, event); });
-    var nativeSend = socket.send.bind(socket);
+    nativeSend = socket.send.bind(socket);
     socket.send = function (message) {
       nativeSend(outgoingFilter ? outgoingFilter(message) : message);
     };
@@ -44,7 +45,12 @@
     onOpen: function (listener) { openListeners.push(listener); },
     onClose: function (listener) { closeListeners.push(listener); },
     onMessage: function (listener) { messageListeners.push(listener); },
+    // As if data had arrived, for the listeners only (used by the tests).
+    receive: function (data) { notify(messageListeners, { data: data }); },
     isOpen: function () { return current !== null && current.readyState === NativeWebSocket.OPEN; },
+    // Input for the terminal program that no key made (an answer the terminal owes it), past the
+    // outgoing filter. ttyd takes input as bytes after a '0'.
+    sendInput: function (text) { nativeSend(new TextEncoder().encode('0' + text)); },
     // filter(message) gets every outgoing message and returns the one to send.
     setOutgoingFilter: function (filter) { outgoingFilter = filter; }
   };

@@ -77,6 +77,7 @@ working; open the page again, on any device, and you are back where you left off
 
 - Paste an image with Ctrl+V and Claude gets it as `[Image #1]`. Drop or pick any file and its
   path is typed into the prompt.
+- Pictures show in the conversation, as in kitty or Ghostty, also through tmux.
 - Context window and usage limit meters in the tool bar, from Claude Code's status line.
 - A notification when Claude finishes or needs you, in the browser or as a push message.
 

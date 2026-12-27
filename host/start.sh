@@ -12,6 +12,7 @@
 #        start.sh --agents           print id, installed (1/0) and place among the chosen (1 the
 #                                    default, 0 not chosen) per known agent
 #        start.sh --choose id...     save the agents chosen for this server, the first the default
+#        start.sh --wait-for-page session   (used in a new session) wait until its page is there
 #
 # The name comes from the page URL (?arg=name), so it is checked before use.
 # Settings: copy start.conf.example to start.conf next to this script (host/).
@@ -163,6 +164,22 @@ case "$1" in
 		printf '%s\n' "$@" > "$AGENTS_FILE.new" && mv "$AGENTS_FILE.new" "$AGENTS_FILE"
 		exit
 		;;
+	--wait-for-page)
+		# An agent asks once, as it starts, which terminal it is in, and shows no pictures when
+		# tmux cannot tell yet. So wait for the page to attach and give its name: ten seconds at
+		# most, and one and a half for a terminal that never tells.
+		tries=0 unnamed=0
+		while [ "$tries" -lt 100 ] && [ "$unnamed" -lt 15 ]; do
+			terminals=$(tmux list-clients -t "=$2" -F 'name=#{client_termtype}' 2>/dev/null)
+			if printf '%s\n' "$terminals" | grep -q '^name=.'; then
+				exit 0
+			fi
+			[ -z "$terminals" ] || unnamed=$((unnamed + 1))
+			tries=$((tries + 1))
+			sleep 0.1
+		done
+		exit 0
+		;;
 	--kill)
 		check_name "$2"
 		# "=" makes tmux match the name exactly instead of by prefix.
@@ -206,6 +223,15 @@ if [ -n "$NAME" ]; then
 	SESSION="$SESSION-$NAME"
 fi
 cd "$WORKDIR" || exit 1
+
+# Pictures in the terminal (src/web/pictures.js): tmux has to pass them on to the page, and to tell
+# the program when the page has the focus, which makes Claude Code send its pictures again. Also for
+# sessions that run already; a tmux without these options (before 3.3) goes on without pictures.
+allow_pictures() {
+	tmux set-option -s focus-events on 2>/dev/null
+	tmux set-option -w -t "=$SESSION:" allow-passthrough on 2>/dev/null
+	return 0
+}
 # "=" makes tmux match the name exactly; without it "claude-web" would also match
 # "claude-web-blog".
 if tmux has-session -t "=$SESSION" 2>/dev/null; then
@@ -216,7 +242,7 @@ if tmux has-session -t "=$SESSION" 2>/dev/null; then
 else
 	AGENT="${AGENT:-$(default_agent)}"
 	# When the agent exits, leave a root shell in the window instead of closing it.
-	CMD="$(agent_command "$AGENT"); exec $SHELL -l"
+	CMD="sh '$(readlink -f "$0")' --wait-for-page '$SESSION'; $(agent_command "$AGENT"); exec $SHELL -l"
 	# The first session starts the tmux server inside the scope; later ones join it.
 	systemd-run --scope --quiet --collect --unit "$SCOPE" \
 		tmux new-session -d -s "$SESSION" -c "$WORKDIR" "$CMD" 2>/dev/null ||
@@ -225,6 +251,7 @@ else
 	tmux set-option -t "=$SESSION:" mouse on
 	tmux set-option -t "=$SESSION:" history-limit 50000
 fi
+allow_pictures
 # --new only starts the session; the page then opens it.
 [ -z "$NEW_ONLY" ] || exit 0
 if [ -n "$AUDIT_LOG" ]; then

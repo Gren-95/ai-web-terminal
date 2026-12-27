@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "host" / "start.sh"
@@ -47,6 +48,42 @@ class ManagementCommands(unittest.TestCase):
         self.run_script("--list", from_tab=True)
         self.assertNotIn("rename-session", self.asked())
         self.assertNotIn("list-sessions", self.asked())
+
+
+class WaitForPage(unittest.TestCase):
+    """--wait-for-page: a new session starts its agent once the page has told tmux its name."""
+
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        shutil.copy(SCRIPT, self.dir / "start.sh")
+        (self.dir / "bin").mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def seconds_with(self, terminals):
+        fake = self.dir / "bin" / "tmux"
+        fake.write_text("#!/bin/sh\n" + terminals + "\n")
+        fake.chmod(0o755)
+        try:
+            subprocess.run([str(fake)], capture_output=True, timeout=5)
+        except PermissionError:
+            self.skipTest("the temporary folder does not let programs run (noexec)")
+        # The script sets its own PATH, with EXTRA_PATH first.
+        (self.dir / "start.conf").write_text(f"EXTRA_PATH={self.dir / 'bin'}\n")
+        started = time.monotonic()
+        result = subprocess.run(["sh", str(self.dir / "start.sh"), "--wait-for-page", "claude-web"],
+                                env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=20)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        return time.monotonic() - started
+
+    def test_should_go_on_at_once_when_the_terminal_has_a_name(self):
+        self.assertLess(self.seconds_with("echo 'name=kitty(0.40.0)'"), 1)
+
+    def test_should_not_wait_long_for_a_terminal_without_a_name(self):
+        taken = self.seconds_with("echo name=")
+        self.assertGreater(taken, 1)
+        self.assertLess(taken, 6)
 
 
 class AgentCommands(unittest.TestCase):

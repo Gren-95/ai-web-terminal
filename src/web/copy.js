@@ -22,7 +22,8 @@
     while (lines.length && lines[lines.length - 1] === '') {
       lines.pop();
     }
-    return lines.join('\n');
+    // Without the characters that hold the place of a picture (pictures.js).
+    return lines.join('\n').replace(/\u{10EEEE}\p{M}*/gu, '');
   }
 
   async function copyAll() {
