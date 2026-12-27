@@ -59,12 +59,26 @@
     }
   });
 
+  // Drawn as text instead of on a canvas, the terminal stays sharp when it is zoomed with two
+  // fingers (touch.js). xterm.js does so by itself once the drawing add-on is gone.
+  function drawAsText(term) {
+    var addons = term._addonManager && term._addonManager._addons;
+    (addons || []).slice().forEach(function (addon) {
+      if (addon.instance && 'clearTextureAtlas' in addon.instance) {
+        addon.instance.dispose();
+      }
+    });
+  }
+
   function showSize(term) {
     slider.value = String(term.options.fontSize);
     slider.setAttribute('aria-valuetext', slider.value + ' pixels');
   }
 
   function applyChosenSize(term) {
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      drawAsText(term);
+    }
     var saved = parseInt(window.localStorage.getItem(FONT_SETTING), 10);
     if (saved) {
       setFontSize(term, saved);

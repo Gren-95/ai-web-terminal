@@ -94,6 +94,9 @@
   var ESCAPE = 0x1b;
   var armed = { ctrl: null, alt: null };
 
+  // Told when Ctrl or Alt starts or stops waiting for the letter that goes with it.
+  var onModifier = function () {};
+
   function disarm(modifier) {
     armed[modifier].setAttribute('aria-pressed', 'false');
   }
@@ -121,6 +124,7 @@
     var bytes = isArmed('alt') ? [TTYD_INPUT, ESCAPE, code] : [TTYD_INPUT, code];
     disarm('ctrl');
     disarm('alt');
+    onModifier(false);
     return Uint8Array.from(bytes);
   }
   window.claudeWebSocket.setOutgoingFilter(applyModifiers);
@@ -129,6 +133,7 @@
     var button = makeButton(key.label, key.name, function () {
       if (key.modifier) {
         button.setAttribute('aria-pressed', String(!isArmed(key.modifier)));
+        onModifier(isArmed('ctrl') || isArmed('alt'));
       } else if (window.term) {
         window.term.input(key.sequence, true);
       }
@@ -198,6 +203,10 @@
     if (viewport.height < 120) {
       return;
     }
+    // Zoomed in with two fingers: less is visible, but the page has not become smaller.
+    if (viewport.scale > 1.01) {
+      return;
+    }
     root.style.setProperty('--cw-viewport-height', viewport.height + 'px');
     root.style.setProperty('--cw-viewport-top', viewport.offsetTop + 'px');
     refit();
@@ -253,6 +262,7 @@
 
   window.claudeWeb.bar = {
     onLayout: onLayout,
+    onModifier: function (callback) { onModifier = callback; },
     addButton: addButton,
     addWidget: addWidget,
     isOnTop: isOnTop,

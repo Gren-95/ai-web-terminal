@@ -4,7 +4,7 @@
   'use strict';
 
   var SETTING = 'claude-web-replies';
-  var DEFAULTS = ['yes', 'continue', '/compact'];
+  var DEFAULTS = ['yes', 'continue', 'anything else', '/compact'];
   var MAX_REPLIES = 20;
   var box = document.getElementById('cw-compose');
   var text = document.getElementById('cw-compose-text');

@@ -69,6 +69,7 @@ working; open the page again, on any device, and you are back where you left off
 
 - A text box at the bottom for the phone keyboard as you know it: autocorrect, dictation, swipe
   typing. Send types the message and presses Enter.
+- Claude Code's questions come with their answers as buttons, and two fingers zoom the terminal.
 - A row of the keys phone keyboards lack: Esc, Shift+Tab, arrows, Enter, Ctrl+C, Tab, and sticky
   Ctrl and Alt.
 - Small text by default (about 80 columns), a text size slider in the tool bar, and an optional

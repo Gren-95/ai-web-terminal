@@ -151,7 +151,9 @@ test('should show pictures at full size and swipe through those of the folder', 
   await swipe(100, 300);
   await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 3000);
   await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async (what) => { window.shared = what.files[0].name; }; });
-  await page.waitForTimeout(500); // the browser drops a tap within moments of a swipe
+  // A swipe the browser takes for a scroll swallows about every second tap that follows.
+  assert.equal(await page.evaluate(() => document.querySelector('#cw-viewer canvas')
+    .dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }))), false, 'swipes are the viewer\'s own');
   await page.tap('#cw-viewer button[aria-label="Share or save"]');
   await page.waitForFunction(() => window.shared);
   assert.equal(await page.evaluate(() => window.shared), '1.png', 'the file itself');

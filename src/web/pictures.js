@@ -20,6 +20,7 @@
   var ASK_DELAY_MS = 400;
   var ASK_AGAIN_MS = 5000;
   var MAX_ASKS = 3;
+  var MAX_CANVAS_EDGE = 4096;
   // The combining characters that number rows and columns, in order: code points in base 36, with
   // the length of a run of neighbours after a +.
   var MARKS = (
@@ -342,7 +343,8 @@
         return;
       }
       var box = screen.getBoundingClientRect();
-      var ratio = window.devicePixelRatio || 1;
+      // Zoomed in (touch.js) the box is larger, and the pictures sharper, up to what phones can draw.
+      var ratio = Math.min(window.devicePixelRatio || 1, MAX_CANVAS_EDGE / Math.max(box.width, box.height));
       var width = Math.round(box.width * ratio);
       var height = Math.round(box.height * ratio);
       if (canvas.width !== width || canvas.height !== height) {
