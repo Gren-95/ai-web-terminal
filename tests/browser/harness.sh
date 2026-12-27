@@ -38,7 +38,7 @@ up() {
 	docker run -d --name cwt-app --network none --hostname server \
 		-e UPLOAD_DIR="$STATE/files" -e ALLOWED_ORIGIN="$BASE_URL" \
 		-e START_SCRIPT=/nonexistent/start.sh -e UPLOAD_ROOTS="$STATE/files/inbox" \
-		-e STATUS_DIR="$STATE/status" -v "$STATE/status:$STATE/status" \
+		-e STATUS_DIR="$STATE/status" -e TELEGRAM_FILE=/on/the/host -v "$STATE/status:$STATE/status" \
 		-e ALLOWED_DEVICES="$STATE/status/allowed-devices" -e SEEN_DEVICES="$STATE/status/seen-devices" \
 		-v "$STATE/sock:/sock" -v "$STATE/files:$STATE/files" \
 		claude-web:test \

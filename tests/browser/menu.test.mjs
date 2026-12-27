@@ -382,3 +382,20 @@ test('should have the text size in the menu on a phone, and in the tool bar on a
   assert.equal(await desk.page.locator('#cw-bar #cw-size').count(), 1);
   await desk.context.close();
 });
+
+test('should turn the Telegram messages of the server off and on', async () => {
+  const { page, context, errors } = await openPage(browser);
+  const entry = () => menuEntry(page, 'Telegram when Claude is done');
+  await openMenu(page);
+  assert.equal(await entry().getAttribute('aria-checked'), 'true');
+  const pressed = (wanted) => Promise.all([page.waitForResponse('**/_paste/telegram'), entry().click()])
+    .then(() => page.waitForFunction((state) => [...document.querySelectorAll('.cw-menu-item')]
+      .some((item) => item.textContent.startsWith('Telegram') && item.getAttribute('aria-checked') === state), wanted));
+  await pressed('false');
+  await page.reload();
+  await openMenu(page);
+  assert.equal(await entry().getAttribute('aria-checked'), 'false', 'kept on the server');
+  await pressed('true');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -74,3 +74,33 @@ test('should switch sessions on a phone with two presses', async () => {
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('should show what Claude does in each session and how full its context is', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const base = { attached: 0, activity: 1700000000, path: '/srv', agent: 'claude' };
+  await page.route('**/_paste/sessions.json', (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ success: true, sessions: [
+      { ...base, name: '', state: 'working', contextPercent: 41.6 },
+      { ...base, name: 'blog', state: 'waiting', contextPercent: null },
+      { ...base, name: 'old', state: null, contextPercent: null }] }) }));
+  await openSessions(page);
+  await page.waitForSelector('#cw-sessions .cw-session-state[data-state=waiting]');
+  assert.deepEqual(await page.locator('#cw-sessions .cw-session-state').allTextContents(), ['Working · context 42%', 'Needs you']);
+  await context.close();
+});
+
+test('should show the dialogs at the top on a phone, and in the middle on a desktop', async () => {
+  for (const phone of [true, false]) {
+    const { page, context } = await openPage(browser, { phone });
+    await openSessions(page);
+    const view = page.viewportSize();
+    const box = await page.locator('#cw-sessions-dialog').boundingBox();
+    assert.ok(Math.abs(box.x + box.width / 2 - view.width / 2) < 2, 'centred sideways: ' + JSON.stringify(box));
+    if (phone) {
+      assert.ok(Math.abs(box.y - 12) < 1, JSON.stringify(box));
+    } else {
+      assert.ok(Math.abs(box.y + box.height / 2 - view.height / 2) < 2, JSON.stringify(box));
+    }
+    await context.close();
+  }
+});

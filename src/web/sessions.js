@@ -34,6 +34,17 @@
     return agent ? agent.name : '';
   }
 
+  var STATES = { working: 'Working', waiting: 'Needs you', idle: 'Idle' };
+
+  // What Claude Code is doing there, and how full its context window is; empty when not known.
+  function describeState(session) {
+    var parts = STATES[session.state] ? [STATES[session.state]] : [];
+    if (typeof session.contextPercent === 'number') {
+      parts.push('context ' + Math.round(session.contextPercent) + '%');
+    }
+    return parts.join(' · ');
+  }
+
   function describe(session) {
     var tabs = session.attached === 1 ? '1 tab' : session.attached + ' tabs';
     var age = describeAge(Date.now() / 1000 - session.activity);
@@ -97,6 +108,14 @@
         name.textContent += ' (this tab)';
       }
       link.appendChild(name);
+      var stateText = describeState(session);
+      if (stateText) {
+        var state = document.createElement('span');
+        state.className = 'cw-session-state';
+        state.dataset.state = session.state || '';
+        state.textContent = stateText;
+        link.appendChild(state);
+      }
       link.appendChild(detail);
       item.appendChild(link);
       if (session.name) {

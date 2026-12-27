@@ -289,3 +289,24 @@ test('should leave a press on a picture to the program on a desktop', async () =
   assert.equal(await page.locator('#cw-viewer').isVisible(), false);
   await context.close();
 });
+
+test('should share the picture, or download it where nothing can be shared', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await print(page, 'picture', send(64, SIZE) + placeholders(64, SIZE));
+  await waitForColour(page, RED, 1);
+  const spot = await pictureSpot(page);
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  const button = '#cw-viewer button[aria-label="Share or save"]';
+  await page.evaluate(() => { navigator.canShare = () => false; });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.tap(button)]);
+  assert.match(download.suggestedFilename(), /^picture-[\d-]+\.png$/);
+  await page.evaluate(() => {
+    navigator.canShare = () => true;
+    navigator.share = async (what) => { window.shared = [what.files[0].type, (await createImageBitmap(what.files[0])).width]; };
+  });
+  await page.tap(button);
+  await page.waitForFunction(() => window.shared);
+  assert.deepEqual(await page.evaluate(() => window.shared), ['image/png', 80]);
+  await context.close();
+});

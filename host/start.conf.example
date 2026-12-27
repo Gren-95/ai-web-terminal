@@ -29,8 +29,8 @@ EXTRA_PATH=/root/.local/bin
 # ntfy:
 # ON_ATTACH='curl -s -d "claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION" https://ntfy.sh/your-topic'
 #
-# Telegram (token and chat id in a root-only file that sets BOT_TOKEN and CHAT_ID):
-# ON_ATTACH='. /root/.config/claude-web-telegram.env; curl -s "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT_ID" --data-urlencode "text=claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION"'
+# Telegram (set TELEGRAM_FILE below):
+# ON_ATTACH='/srv/claude-web/host/notify.py send "claude-web: $CLAUDE_WEB_USER attached to $CLAUDE_WEB_SESSION"'
 ON_ATTACH=
 
 # Devices whose attach sends no message, edited in the menu's Devices tab or by hand: one entry
@@ -50,6 +50,18 @@ AUDIT_LOG=
 # saves the numbers; give the container the same path in STATUS_DIR and mount it there.
 # Also set host/statusline.py as the statusLine command in Claude Code's settings.json.
 STATUS_DIR=
+
+# Telegram messages when Claude Code needs you or is done (host/notify.py; docs/usage.md has the
+# hooks it needs). TELEGRAM_FILE is a root-only file (chmod 600) that sets TELEGRAM_TOKEN and
+# TELEGRAM_CHAT_ID. Needs STATUS_DIR.
+TELEGRAM_FILE=
+
+# The page's address, for a link to the session in those messages. Leave empty for no link.
+# PAGE_URL=https://claude.example.com
+PAGE_URL=
+
+# "Claude is done" is sent only after working for at least this long.
+NOTIFY_AFTER_SECONDS=60
 
 # A status line command you already use. It gets the same input, and its output is shown
 # in Claude Code instead of the built-in "ctx 42% · 5h 17%" summary.
