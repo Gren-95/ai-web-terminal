@@ -83,6 +83,19 @@ Good to know:
 - On narrow screens the meters make Menu, Keys and File shrink to icons, and they step
   aside while the key buttons are open.
 
+## Pictures
+
+Claude Code shows small pictures in the conversation, for example of an image it has read, and a
+press on one makes it larger. Most terminals cannot show them; this page does, using the kitty graphics
+protocol (the kind with placeholder characters, which works through tmux).
+
+- It needs tmux 3.3 or later. `start.sh` turns on the two tmux options it takes, `focus-events`
+  (for the whole tmux server) and `allow-passthrough` (for the session's window).
+- Claude Code asks about the terminal only when it starts. In a session that was running before,
+  end it and continue the conversation with `claude --continue`.
+- After a reload or on another device the pictures come back by themselves in a moment.
+- `CLAUDE_CODE_IMAGE_THUMBNAILS=0` turns them off in Claude Code.
+
 ## Copy text
 
 Drag over text in the terminal, or double-click a word: tmux copies it, and the page puts it on

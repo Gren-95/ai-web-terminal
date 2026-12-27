@@ -556,6 +556,20 @@ dialog.cw-dialog:focus {
   padding: 8px 4px 4px 12px;
 }
 
+/* Pictures (pictures.js), over the characters that hold their place. */
+#cw-pictures {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#cw-pictures[hidden] {
+  display: none;
+}
+
 /* The on/off word stays for screen readers; sighted users see the highlighted entry, and in a
    list a switch at its end. */
 @media not ((pointer: coarse) or (max-width: 480px)) {
