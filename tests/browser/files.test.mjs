@@ -184,7 +184,8 @@ test('should play sound, show text, and offer a download for the rest', async ()
   await look('tone.wav');
   await page.waitForFunction(() => document.querySelector('#cw-file audio').duration === 1);
   await shut();
-  assert.equal(await page.locator('#cw-file audio').count(), 0, 'stopped');
+  // The browser tells the page a moment after the dialog has gone.
+  await page.locator('#cw-file audio').waitFor({ state: 'detached' });
   await look('page.html');
   assert.equal(await page.locator('#cw-file pre').textContent(), '<script>window.bad = 1</script>');
   assert.equal(await page.evaluate(() => window.bad), undefined);
