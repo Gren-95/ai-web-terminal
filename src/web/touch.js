@@ -296,6 +296,15 @@
   container.addEventListener('touchmove', onMove, { capture: true, passive: false });
   container.addEventListener('touchend', onEnd, { capture: true, passive: false });
   container.addEventListener('touchcancel', onEnd, { capture: true, passive: false });
+  // Doing anything else ends the glide too, so its steps do not get between what is typed. A touch on
+  // the terminal is seen to in onStart.
+  window.addEventListener('pointerdown', function (event) {
+    if (!container.contains(event.target)) {
+      stopGlide();
+    }
+  }, true);
+  window.addEventListener('keydown', stopGlide, true);
+
   // A mouse wheel or touchpad goes the same way, for an application that moves a line per step.
   container.addEventListener('wheel', function (event) {
     if (!event.isTrusted || !isEven || event.ctrlKey || event.shiftKey || !event.deltaY ||

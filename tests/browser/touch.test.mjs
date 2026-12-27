@@ -263,6 +263,24 @@ test('should glide on after a quick swipe, slower and slower, until touched', as
   await page.waitForTimeout(300);
   assert.equal(await lines(page), stopped, 'stops at once');
   assert.equal(await page.evaluate(() => window.presses), 0, 'and presses nothing');
+
+  // A key of the tool bar comes last, with no steps after it.
+  isGliding = false;
+  for (let tries = 0; tries < 8 && !isGliding; tries += 1) {
+    await flick();
+    isGliding = await page.evaluate(() => new Promise((done) => {
+      const before = window.steps.length;
+      setTimeout(() => {
+        const moved = window.steps.length > before;
+        document.querySelector('#cw-bar button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        window.atPress = window.steps.length;
+        done(moved);
+      }, 50);
+    }));
+  }
+  assert.equal(isGliding, true);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.steps.length - window.atPress), 0, 'stops for a key too');
   await context.close();
 });
 
