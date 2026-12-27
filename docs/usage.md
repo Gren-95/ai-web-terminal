@@ -96,6 +96,10 @@ protocol (the kind with placeholder characters, which works through tmux).
   (for the whole tmux server) and `allow-passthrough` (for the session's window).
 - Claude Code asks about the terminal only when it starts. In a session that was running before,
   end it and continue the conversation with `claude --continue`.
+- On a phone, a tap on a picture opens it over the whole page: pinch or double-tap to zoom, drag to
+  move, the round arrow to turn it, and the close button, a tap beside it or Back to close. The page asks Claude Code for the
+  sharper copy it has for a clicked picture (up to about 1200 pixels wide).
+- Background sessions (`claude attach`) send no pictures.
 - After a reload or on another device the pictures come back by themselves in a moment.
 - `CLAUDE_CODE_IMAGE_THUMBNAILS=0` turns them off in Claude Code.
 
