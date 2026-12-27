@@ -1497,6 +1497,59 @@ dialog.cw-dialog:focus {
   font: 16px/1.5 system-ui, sans-serif;
 }
 
+/* ---- Links in the terminal (links.js) ---- */
+.cw-link-address {
+  max-height: 40vh;
+  margin: 8px 18px 14px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#cw-link .cw-dialog-actions {
+  padding: 0 18px 18px;
+}
+
+#cw-link .cw-dialog-actions > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 4px 14px;
+}
+
+#cw-link .cw-dialog-actions > [hidden] {
+  display: none;
+}
+
+#cw-link .cw-link-open {
+  border-radius: 8px;
+  background: var(--cw-on-edge);
+  color: var(--cw-page);
+  text-decoration: none;
+}
+
+#cw-link-tip {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  max-width: min(600px, calc(100vw - 8px));
+  padding: 4px 8px;
+  border: 1px solid var(--cw-border);
+  border-radius: 6px;
+  background: var(--cw-surface);
+  color: var(--cw-text);
+  font: 13px system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+#cw-link-tip[hidden] {
+  display: none;
+}
+
 /* ---- The Devices tab (devices.js) ---- */
 .cw-device-intro {
   margin: 0 0 8px;

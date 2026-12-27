@@ -85,6 +85,8 @@ working; open the page again, on any device, and you are back where you left off
 
 **Everywhere**
 
+- Links open in a new tab, also named ones and long ones over several rows; on a phone a tap shows
+  the address with Open, Copy and Share.
 - Selecting copies: drag (tmux takes it) or Shift+drag (the browser's own selection), and the
   text is on the clipboard when you let go.
 - A file browser to download files, or whole folders as zip, and to upload into folders you allow.

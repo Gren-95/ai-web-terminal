@@ -29,6 +29,7 @@
     trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5',
     pencil: 'M4 20h4L19 9l-4-4L4 16z M14 6l4 4',
     replies: 'M4 5h16v11H10l-4 4v-4H4z M8 9h8 M8 12h5',
+    external: 'M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6',
     share: 'M12 15V3 M8 7l4-4 4 4 M7 11H5v10h14V11h-2',
     send: 'M4 12l16-8-6 16-3-7z M11 13l9-9',
     agent: 'M4 5h16v14H4z M7 10l3 2-3 2 M12 15h5',

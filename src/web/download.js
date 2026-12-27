@@ -211,4 +211,6 @@
       hasListing = true;
     }
   }));
+
+  window.claudeWeb.download = download; // for links to files (links.js)
 })();

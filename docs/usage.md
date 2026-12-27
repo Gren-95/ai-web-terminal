@@ -105,6 +105,15 @@ protocol (the kind with placeholder characters, which works through tmux).
 - After a reload or on another device the pictures come back by themselves in a moment.
 - `CLAUDE_CODE_IMAGE_THUMBNAILS=0` turns them off in Claude Code.
 
+## Links
+
+- On a computer a click opens a link in a new tab. Pointing at it shows where it leads, as a
+  program can put any text over an address.
+- On a phone a tap on a link opens a dialog with the whole address and Open, Copy and Share.
+- Links with a name and addresses over several rows work in full (Claude Code marks its links;
+  tmux 3.4 or newer passes them on).
+- A link to a file on the server offers to download it, if it is in a folder the file browser shows.
+
 ## Copy text
 
 Drag over text in the terminal, or double-click a word: tmux copies it, and the page puts it on
