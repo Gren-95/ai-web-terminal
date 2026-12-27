@@ -17,6 +17,8 @@ so on), so two devices never share one screen by surprise. From then on the plai
 that session again on that device. Opening a session by its address, or choosing one in the
 Sessions dialog, makes it the device's session.
 
+- A red number on the Sessions button counts the other sessions that need a look: Claude Code has a
+  question there, or is done and nobody has looked since. It needs the same hooks as the next point.
 - With the hooks from [Notifications](#notifications), the list shows whether Claude Code is
   working, needs you or is idle in each session, and how full its context window is.
 - The Sessions button in the tool bar lists the running sessions with their working directory
@@ -100,7 +102,8 @@ protocol (the kind with placeholder characters, which works through tmux).
   end it and continue the conversation with `claude --continue`.
 - On a phone, a tap on a picture opens it over the whole page: pinch or double-tap to zoom, drag to
   move, the round arrow to turn it, the arrow out of the box to share or save it, and the close button, a tap beside it or Back to close. The page asks Claude Code for the
-  sharper copy it has for a clicked picture (up to about 1200 pixels wide).
+  sharper copy it has for a clicked picture (up to about 1200 pixels wide). Swipe for the other
+  pictures of the conversation.
 - Background sessions (`claude attach`) send no pictures.
 - After a reload or on another device the pictures come back by themselves in a moment.
 - `CLAUDE_CODE_IMAGE_THUMBNAILS=0` turns them off in Claude Code.
@@ -112,7 +115,9 @@ protocol (the kind with placeholder characters, which works through tmux).
 - On a phone a tap on a link opens a dialog with the whole address and Open, Copy and Share.
 - Links with a name and addresses over several rows work in full (Claude Code marks its links;
   tmux 3.4 or newer passes them on).
-- A link to a file on the server offers to download it, if it is in a folder the file browser shows.
+- The path of a file or folder that is there opens too, in a folder the file browser shows: a file is shown in
+  the page (see [Downloads](#downloads)), a folder in the file browser. Pictures, video, sound and PDFs are also
+  found by a path from the folder the session started in, such as `out/chart.png`.
 
 ## Copy text
 
@@ -129,7 +134,8 @@ If text is selected in the terminal, that selection is shown instead.
 
 - The text box at the bottom of the screen is for writing with the phone keyboard as anywhere
   else: autocorrect, dictation, swipe typing. Enter makes a new line; the Send button types the
-  message and presses Enter (Ctrl+Enter does the same). Several lines go as one paste, so Claude
+  message and presses Enter (Ctrl+Enter does the same). Files attached with the File button wait above
+  the box, each with a button to remove it, and go along with the message. Several lines go as one paste, so Claude
   Code takes them as one message. With the box empty, Send is the Enter key. An unsent message
   is kept when the page is loaded again. Tap the terminal to type straight into it instead.
 - The speech bubble beside it opens a row of quick replies (yes, continue, /compact), each sent with
@@ -162,11 +168,22 @@ If text is selected in the terminal, that selection is shown instead.
 - Saved as `paste-<time>-<random>-<name>`. Only letters, digits, `.`, `_` and `-` are
   kept from the original name, because the path is typed into a root prompt.
 
+Each upload shows how far it is, and its close button cancels it. Shrink big photos before upload,
+in the menu settings, sends a copy of at most 2576 pixels, as JPEG also for an iPhone's HEIC where
+the browser can read it. It starts on for phones and off for computers, and never applies to
+Upload here.
+
 ## Downloads
 
 The Files tab of the menu is a file browser. It starts at the download
-directories; open folders, go up, and click a file to download it. A path can also be
-typed.
+directories; open folders, go up, and click a file to look at it. The arrow beside a file downloads
+it, and a path can also be typed.
+
+- Pictures open over the whole page in full size. Swipe, or use the arrow keys, for the others in
+  the folder; the wheel zooms.
+- Video, sound and text play and show in a dialog. A PDF opens in a tab of its own.
+- Web pages and SVG drawings show as text, so nothing in a file can run in this page. What cannot
+  be shown can be downloaded.
 
 Only files inside the directories in `DOWNLOAD_ROOTS` are shown and served (default: the
 uploads directory). Links are resolved first, so one that points outside is hidden and

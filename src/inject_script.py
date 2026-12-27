@@ -13,7 +13,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.txt"
     VERSION = _handle.read().strip()
 
 SCRIPTS = ["common.js", "icons.js", "bar.js", "modal.js", "menu.js", "agents.js", "upload.js", "sessions.js", "download.js",
-           "display.js", "viewer.js", "pictures.js", "links.js", "theme.js", "meters.js", "touch.js", "copy.js", "clipboard.js", "compose.js", "replies.js",
+           "display.js", "viewer.js", "openfile.js", "pictures.js", "links.js", "theme.js", "meters.js", "touch.js", "copy.js", "clipboard.js", "compose.js", "replies.js",
            "notify.js", "telegram.js", "devices.js", "about.js", "reconnect.js", "idle.js"]
 SCRIPT_TAGS = "".join('<script src="/_paste/%s?v=%s"></script>' % (name, VERSION) for name in SCRIPTS)
 # ttyd's page has no viewport tag, so phones would lay it out at desktop width.

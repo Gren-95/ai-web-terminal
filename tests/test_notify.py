@@ -64,6 +64,13 @@ class NotifyTest(unittest.TestCase):
             self.run_events(*events)
             self.assertEqual(self.state(), expected, events)
 
+    def test_should_note_that_there_is_an_answer_to_read(self):
+        path = notify.state_path(self.status, "blog")
+        self.run_events((0, {"hook_event_name": "SessionStart", "source": "startup"}))
+        self.assertFalse(notify.read_state(path)["isDone"])
+        self.run_events((1, PROMPT), (5, STOP))
+        self.assertTrue(notify.read_state(path)["isDone"])
+
     def test_should_tell_when_claude_needs_you_or_is_done_after_a_while(self):
         self.assertEqual(self.run_events((0, PROMPT), (5, QUESTION), (6, TOOL_DONE), (7, PERMISSION), (9, TOOL_DONE), (250, STOP)),
                          ["Claude has a question for you in session blog.",
@@ -81,7 +88,7 @@ class NotifyTest(unittest.TestCase):
     def test_should_link_to_the_session(self):
         self.write_conf("PAGE_URL=https://claude.example.com/\n")
         self.assertIn("\nhttps://claude.example.com/?arg=blog", self.run_events((0, PERMISSION))[0])
-        self.assertTrue(self.run_events((0, PERMISSION), session="claude-web")[0].endswith("\nhttps://claude.example.com/"))
+        self.assertTrue(self.run_events((0, PERMISSION), session="claude-web")[0].endswith("\nhttps://claude.example.com/?arg="))
 
     def test_should_send_nothing_while_switched_off_but_keep_the_state(self):
         os.makedirs(self.status)

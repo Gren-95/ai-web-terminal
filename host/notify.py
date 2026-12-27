@@ -86,7 +86,8 @@ def next_state(event, before, now):
             kind == "Notification" and event.get("notification_type") == "idle_prompt":
         if current == "idle":
             return before
-        return {"state": "idle", "since": now, "started": before.get("started", now)}
+        # Done with something, so there is an answer to read; not so when it just started.
+        return {"state": "idle", "since": now, "started": before.get("started", now), "isDone": kind == "Stop"}
     return before
 
 
@@ -117,7 +118,8 @@ def message_for(event, state, name, conf):
         return None
     page = conf.get("PAGE_URL", "").rstrip("/")
     if page:
-        text += "\n%s/%s" % (page, "" if name == statusline.DEFAULT_FILE else "?arg=" + name)
+        # Also for the default session: without a name the page opens the device's own one.
+        text += "\n%s/?arg=%s" % (page, "" if name == statusline.DEFAULT_FILE else name)
     return text
 
 

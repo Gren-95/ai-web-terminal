@@ -9,6 +9,10 @@
   var DRAFT_SETTING = 'claude-web-draft';
   // Time for the text to arrive first, so the Enter ends the message instead of joining it.
   var ENTER_DELAY_MS = 50;
+  // Claude Code turns the path of a pasted image into an attachment, one paste at a time, and needs
+  // a moment for each: with less, it was seen to answer about the first picture only.
+  var PASTE_GAP_MS = 150;
+  var ATTACHED_DELAY_MS = 400;
 
   var row = document.createElement('div');
   row.id = 'cw-compose';
@@ -30,6 +34,7 @@
   send.setAttribute('aria-label', 'Send');
   send.appendChild(window.claudeWeb.icon('send'));
 
+  var uploads = window.claudeWeb.uploads;
   row.appendChild(text);
   row.appendChild(send);
   document.body.appendChild(row);
@@ -39,8 +44,10 @@
   var fileHome = file.parentNode;
   window.claudeWeb.bar.onLayout(function (isPhone) {
     if (isPhone) {
+      row.insertBefore(uploads.tray, row.firstChild);
       row.insertBefore(file, text);
     } else {
+      document.body.appendChild(uploads.tray);
       fileHome.appendChild(file);
     }
   });
@@ -64,23 +71,35 @@
   // One line is typed as if on a keyboard. Several lines go as a paste, which a program that
   // asks for it (Claude Code does) takes as one message instead of sending each line. With
   // nothing written, Send is the Enter key.
-  function sendMessage(message) {
+  function sendMessage(message, paths) {
     var term = window.term;
     if (!term || !window.claudeWebSocket.isOpen()) {
       window.claudeWeb.showNotice('Not connected. The message is kept.', true);
       return false;
     }
-    if (message.indexOf('\n') !== -1) {
-      term.paste(message);
-    } else if (message) {
-      term.input(message, true);
-    }
-    setTimeout(function () { term.input('\r', true); }, message ? ENTER_DELAY_MS : 0);
+    var files = paths || [];
+    files.forEach(function (path, index) {
+      setTimeout(function () { term.paste(path + ' '); }, index * PASTE_GAP_MS);
+    });
+    setTimeout(function () {
+      if (message.indexOf('\n') !== -1) {
+        term.paste(message);
+      } else if (message) {
+        term.input(message, true);
+      }
+      setTimeout(function () { term.input('\r', true); },
+        files.length ? ATTACHED_DELAY_MS : message ? ENTER_DELAY_MS : 0);
+    }, files.length * PASTE_GAP_MS);
     return true;
   }
 
   function deliver() {
-    if (sendMessage(text.value.replace(/\r\n?/g, '\n'))) {
+    if (uploads.isBusy()) {
+      window.claudeWeb.showNotice('Still uploading. Send again in a moment.', true);
+      return;
+    }
+    if (sendMessage(text.value.replace(/\r\n?/g, '\n'), uploads.paths())) {
+      uploads.clear();
       text.value = '';
       changed();
     }

@@ -5,6 +5,7 @@ Listens on a unix socket that only Caddy can reach. The page posts a pasted, dro
 or picked file here; the file is saved under UPLOAD_DIR and its path is returned, which the page
 then types into the terminal for Claude Code to pick up.
 """
+import codecs
 import json
 import os
 import re
@@ -252,6 +253,53 @@ def resolve_download(requested):
     return real
 
 
+# What the page shows itself, by the end of the name. Nothing a browser would run belongs here:
+# web pages and SVG go out as plain text, like every other text.
+VIEW_TYPES = {
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif",
+    "webp": "image/webp", "avif": "image/avif", "bmp": "image/bmp",
+    "mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm",
+    "mp3": "audio/mpeg", "wav": "audio/wav", "ogg": "audio/ogg", "opus": "audio/ogg",
+    "m4a": "audio/mp4", "aac": "audio/aac", "flac": "audio/flac",
+    "pdf": "application/pdf",
+}
+UNKNOWN_TYPE = "application/octet-stream"
+TEXT_SAMPLE_BYTES = 8192
+
+
+def view_type(path):
+    """The content type to show a file with; UNKNOWN_TYPE when the page cannot show it."""
+    known = VIEW_TYPES.get(os.path.splitext(path)[1][1:].lower())
+    if known:
+        return known
+    with open(path, "rb") as handle:
+        sample = handle.read(TEXT_SAMPLE_BYTES)
+    if b"\0" in sample:
+        return UNKNOWN_TYPE
+    try:
+        # The sample may end in the middle of a character.
+        codecs.getincrementaldecoder("utf-8")().decode(sample)
+    except UnicodeDecodeError:
+        return UNKNOWN_TYPE
+    return "text/plain; charset=utf-8"
+
+
+def parse_range(header, size):
+    """(first, last) byte of a Range header with one range, None to send the whole file, or False
+    when nothing in the file matches."""
+    match = re.match(r"^bytes=(\d*)-(\d*)$", header or "")
+    if not match or not (match.group(1) or match.group(2)):
+        return None
+    if not match.group(1):
+        first, last = max(0, size - int(match.group(2))), size - 1
+    else:
+        first = int(match.group(1))
+        last = min(int(match.group(2)), size - 1) if match.group(2) else size - 1
+        if match.group(2) and int(match.group(2)) < first:
+            return None
+    return (first, last) if first <= last else False
+
+
 def describe_entry(directory, name):
     """Listing entry for one name in a directory, or None if it must not be shown."""
     try:
@@ -375,6 +423,8 @@ def page_config(user):
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
             "hasStatus": bool(STATUS_DIR), "hasDevices": bool(ALLOWED_DEVICES),
             "hasAgents": bool(START_SCRIPT),
+            # Paths are for a request that came through the proxy.
+            "fileRoots": DOWNLOAD_ROOTS if user else [],
             "hasTelegram": has_telegram(),
             "isTelegramOn": has_telegram() and not os.path.exists(telegram_off_path()),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
@@ -504,9 +554,10 @@ def read_status(session):
 
 def session_state(name, output, is_running):
     """What Claude Code does in a session (host/notify.py notes it) and how full its context
-    window is. Both None when it does not run there or nothing is known."""
+    window is, None when it does not run there or nothing is known; and since when there is an
+    answer to read, 0 if there is none."""
     if not STATUS_DIR or not is_running:
-        return None, None
+        return None, None, 0
     name = name or DEFAULT_STATUS_FILE
     noted = read_status_file(name, "state") or {}
     state = noted.get("state")
@@ -518,7 +569,8 @@ def session_state(name, output, is_running):
     if state == "waiting" and time.time() - output <= MOVING_SECONDS and output - since > ANSWERED_SECONDS:
         state = "working"
     context = (read_status_file(name) or {}).get("context")
-    return state, clean_number(context.get("percent"), 0, 100) if isinstance(context, dict) else None
+    percent = clean_number(context.get("percent"), 0, 100) if isinstance(context, dict) else None
+    return state, percent, since if state == "idle" and noted.get("isDone") is True else 0
 
 
 def list_sessions():
@@ -534,10 +586,10 @@ def list_sessions():
         # started before agents were known has none.
         path, _, agent = rest.rpartition("\t") if "\t" in rest else (rest, "", "")
         if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit() and output.isdigit():
-            state, context = session_state(name, int(output), runs == "1")
+            state, context, done_since = session_state(name, int(output), runs == "1")
             sessions.append({"name": name, "attached": int(attached), "activity": int(activity),
                              "path": path, "agent": agent if agent in AGENT_IDS else None,
-                             "state": state, "contextPercent": context})
+                             "state": state, "contextPercent": context, "doneSince": done_since})
     return sessions
 
 
@@ -635,6 +687,77 @@ class Handler(BaseHTTPRequestHandler):
                 if not chunk:
                     break
                 self.wfile.write(chunk)
+
+    def send_kind(self, query):
+        """Whether a path is a file or a folder that can be shown, for links in the terminal. Not in
+        the audit log: the page asks for whatever looks like a path under the pointer."""
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        requested = urllib.parse.parse_qs(query).get("path", [""])[0]
+        try:
+            real = resolve_inside_roots(requested)
+        except (OSError, ValueError):
+            real = None
+        kind = None
+        if real is not None:
+            kind = "file" if os.path.isfile(real) else "dir" if os.path.isdir(real) else None
+        self.send_json(200, {"success": True, "kind": kind})
+
+    def send_view(self, query, with_body):
+        """A file to look at in the page, whole or a part of it (video players ask for parts)."""
+        if not self.headers.get(AUTH_HEADER):
+            self.send_failure(401, "unauthorized", "Sign in again, then retry.")
+            return
+        requested = urllib.parse.parse_qs(query).get("path", [""])[0]
+        path = resolve_download(requested)
+        if path is None:
+            self.audit("denied", what="view", path=requested)
+            self.send_failure(404, "not_found", "No such file in a download directory.")
+            return
+        try:
+            content_type = view_type(path)
+            handle = open(path, "rb")
+        except OSError:
+            self.send_failure(404, "not_found", "The file could not be read.")
+            return
+        with handle:
+            size = os.fstat(handle.fileno()).st_size
+            part = parse_range(self.headers.get("Range"), size) if with_body else None
+            if part is False:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            first, last = part or (0, size - 1)
+            if with_body and first == 0:
+                self.audit("view", path=path)
+            self.send_response(206 if part else 200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(last - first + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if part:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (first, last, size))
+            self.send_header("Content-Disposition", "inline; filename=\"%s\"" % (safe_name(os.path.basename(path)) or "file"))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.end_headers()
+            if not with_body:
+                return
+            handle.seek(first)
+            left = last - first + 1
+            try:
+                while left > 0:
+                    chunk = handle.read(min(left, READ_CHUNK))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except ConnectionError:
+                # A player that jumps to another place drops the part it was getting.
+                self.close_connection = True
 
     def send_zip(self, query, with_body):
         if not self.headers.get(AUTH_HEADER):
@@ -764,6 +887,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == URL_PREFIX + "get":
             self.send_download(url.query, with_body=False)
             return
+        if url.path == URL_PREFIX + "view":
+            self.send_view(url.query, with_body=False)
+            return
         if url.path == URL_PREFIX + "zip":
             self.send_zip(url.query, with_body=False)
             return
@@ -779,11 +905,17 @@ class Handler(BaseHTTPRequestHandler):
         if name == "get":
             self.send_download(url.query, with_body=True)
             return
+        if name == "view":
+            self.send_view(url.query, with_body=True)
+            return
         if name == "zip":
             self.send_zip(url.query, with_body=True)
             return
         if name == "status.json" and STATUS_DIR:
             self.send_status(url.query)
+            return
+        if name == "kind.json":
+            self.send_kind(url.query)
             return
         if name == "list.json":
             self.send_listing(url.query)

@@ -11,6 +11,10 @@
   var listed = [];
   var agents = null;
   var agentChoice = null;
+  var badge = document.createElement('span');
+  // What this browser has seen of each session: the time of the last answer shown here.
+  var SEEN_SETTING = 'claude-web-seen-answers';
+  var WATCH_MS = 15000;
 
   function sessionUrl(name) {
     return name ? '/?arg=' + encodeURIComponent(name) : '/';
@@ -36,9 +40,59 @@
 
   var STATES = { working: 'Working', waiting: 'Needs you', idle: 'Idle' };
 
+  function seenAnswers() {
+    try {
+      return JSON.parse(window.localStorage.getItem(SEEN_SETTING)) || {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  // Claude has a question there, or is done and nobody has looked since: not in this browser, and
+  // nobody typed there from another one.
+  function needsLook(session) {
+    if (session.name === currentName) {
+      return false;
+    }
+    return session.state === 'waiting' ||
+      Boolean(session.doneSince) && session.doneSince > Math.max(session.activity, seenAnswers()[session.name] || 0);
+  }
+
+  function showBadge(sessions) {
+    var seen = seenAnswers();
+    sessions.forEach(function (session) {
+      if (session.name === currentName && session.doneSince && document.visibilityState === 'visible') {
+        seen[currentName] = session.doneSince;
+        window.localStorage.setItem(SEEN_SETTING, JSON.stringify(seen));
+      }
+    });
+    var count = sessions.filter(needsLook).length;
+    badge.hidden = count === 0;
+    badge.textContent = count ? String(count) : '';
+    badge.parentNode.setAttribute('aria-description', count === 1 ? '1 session needs a look' :
+      count ? count + ' sessions need a look' : '');
+  }
+
+  // Quietly: the next look comes soon, and the dialog tells when something is wrong.
+  async function watch() {
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    try {
+      var response = await fetch('/_paste/sessions.json', { credentials: 'same-origin' });
+      var result = await response.json();
+      if (result.success) {
+        showBadge(result.sessions);
+      }
+    } catch (error) {
+      // Offline, or signed out: the badge stays as it was.
+    }
+  }
+
   // What Claude Code is doing there, and how full its context window is; empty when not known.
   function describeState(session) {
-    var parts = STATES[session.state] ? [STATES[session.state]] : [];
+    var isNews = needsLook(session) && session.state === 'idle';
+    var parts = STATES[session.state] ? [isNews ? 'Done' : STATES[session.state]] : [];
     if (typeof session.contextPercent === 'number') {
       parts.push('context ' + Math.round(session.contextPercent) + '%');
     }
@@ -112,7 +166,7 @@
       if (stateText) {
         var state = document.createElement('span');
         state.className = 'cw-session-state';
-        state.dataset.state = session.state || '';
+        state.dataset.state = needsLook(session) && session.state === 'idle' ? 'done' : session.state || '';
         state.textContent = stateText;
         link.appendChild(state);
       }
@@ -145,6 +199,7 @@
         return;
       }
       showSessions(result.sessions);
+      showBadge(result.sessions);
     } catch (error) {
       window.claudeWeb.showNotice(message, true);
     }
@@ -246,6 +301,12 @@
       dialog.showModal();
     }, 'sessions', 'start');
     button.setAttribute('aria-haspopup', 'dialog');
+    badge.className = 'cw-badge';
+    badge.hidden = true;
+    button.appendChild(badge);
+    watch();
+    setInterval(watch, WATCH_MS);
+    document.addEventListener('visibilitychange', watch);
     window.claudeWeb.agents.whenLoaded(offerAgents);
   });
 })();

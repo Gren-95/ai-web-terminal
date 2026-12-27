@@ -239,7 +239,7 @@ class AclTest(unittest.TestCase):
         self.assertFalse(upload_server.others_can_read(path))
 
 
-UNKNOWN = {"state": None, "contextPercent": None}
+UNKNOWN = {"state": None, "contextPercent": None, "doneSince": 0}
 
 
 class SessionListTest(unittest.TestCase):
@@ -269,15 +269,19 @@ class SessionListTest(unittest.TestCase):
         for name, state in (("_default", "working"), ("still", "working"), ("asks", "waiting"), ("approved", "waiting"), ("gone", "waiting"), ("odd", "<b>")):
             with open(os.path.join(folder, name + ".state"), "w") as handle:
                 json.dump({"state": state, "since": 1}, handle)
+        for name, is_done in (("done", True), ("fresh", False)):
+            with open(os.path.join(folder, name + ".state"), "w") as handle:
+                json.dump({"state": "idle", "since": 77, "isDone": is_done}, handle)
         with open(os.path.join(folder, "asks.json"), "w") as handle:
             json.dump({"context": {"percent": 41.6}}, handle)
         now = int(time.time())
         lines = [("", now, 1), ("still", now - 60, 1), ("asks", now - 900, 1), ("approved", now, 1),
-                 ("gone", now, 0), ("odd", now, 1)]
+                 ("gone", now, 0), ("odd", now, 1), ("done", now - 60, 1), ("fresh", now - 60, 1)]
         with mock.patch.object(upload_server, "STATUS_DIR", folder):
             sessions, _ = self.run_with_output("".join("%s\t0\t1\t%d\t%d\t/x\tclaude\n" % line for line in lines))
         self.assertEqual([(one["state"], one["contextPercent"]) for one in sessions],
-                         [("working", None), ("idle", None), ("waiting", 41.6), ("working", None), (None, None), (None, None)])
+                         [("working", None), ("idle", None), ("waiting", 41.6), ("working", None), (None, None), (None, None), ("idle", None), ("idle", None)])
+        self.assertEqual([one["doneSince"] for one in sessions][-2:], [77, 0])
 
     def test_should_take_only_known_agents(self):
         sessions, _ = self.run_with_output("a\t0\t1\t1\t0\t/x\t$(reboot)\n")
@@ -422,6 +426,52 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(switch({"isOn": "yes"}), (400, True, False))
             self.assertEqual(switch({"isOn": True}, {"Remote-User": "tester", "Origin": "https://evil.example"}), (403, True, False))
             self.assertEqual(switch({"isOn": True}), (200, True, True))
+
+    def view(self, name, content, **headers):
+        path = os.path.join(upload_server.UPLOAD_DIR, name)
+        with open(path, "wb") as handle:
+            handle.write(content)
+        self.addCleanup(upload_server.remove_quietly, path)
+        method = headers.pop("method", "GET")
+        return self.request(method, "/_paste/view?path=" + urllib.parse.quote(path), headers=dict({"Remote-User": "tester"}, **headers))
+
+    def test_should_show_only_harmless_kinds_of_files(self):
+        for name, content, expected in (
+                ("a.PNG", b"x", "image/png"), ("a.mp4", b"x", "video/mp4"), ("a.pdf", b"x", "application/pdf"),
+                ("a.html", b"<script>1</script>", "text/plain; charset=utf-8"), ("a.svg", b"<svg/>", "text/plain; charset=utf-8"),
+                ("notes", "\u00f5".encode() * 5000, "text/plain; charset=utf-8"), ("odd", b"x" + "\u00f5".encode() * 5000, "text/plain; charset=utf-8"),
+                ("a.bin", b"a\0b", "application/octet-stream"), ("latin", b"\xff\xfe x", "application/octet-stream")):
+            response, data = self.view(name, content)
+            self.assertEqual((response.status, response.getheader("Content-Type"), data), (200, expected, content), name)
+            self.assertEqual(response.getheader("X-Content-Type-Options"), "nosniff")
+
+    def test_should_send_parts_of_a_file(self):
+        for wanted, status, expected in (("bytes=2-4", 206, b"234"), ("bytes=7-", 206, b"789"), ("bytes=-2", 206, b"89"),
+                                         ("bytes=5-99", 206, b"56789"), ("bytes=10-", 416, b""), ("bytes=4-2", 200, b"0123456789"),
+                                         ("bytes=0-1,3-4", 200, b"0123456789"), ("lines=1-2", 200, b"0123456789")):
+            response, data = self.view("ten.bin", b"0123456789", Range=wanted)
+            self.assertEqual((response.status, data), (status, expected), wanted)
+        response, _ = self.view("ten.bin", b"0123456789", Range="bytes=2-4")
+        self.assertEqual(response.getheader("Content-Range"), "bytes 2-4/10")
+        response, data = self.view("empty.txt", b"", Range="bytes=0-9")
+        self.assertEqual((response.status, response.getheader("Content-Range")), (416, "bytes */0"))
+        response, data = self.view("ten.bin", b"0123456789", method="HEAD")
+        self.assertEqual((response.status, response.getheader("Content-Length"), data), (200, "10", b""))
+
+    def test_should_tell_files_and_folders_from_what_is_not_there(self):
+        self.view("there.txt", b"x")
+        folder = upload_server.UPLOAD_DIR
+        for path, expected in ((folder + "/there.txt", "file"), (folder, "dir"), (folder + "/none.png", None),
+                               ("/etc/passwd", None), (folder + "/../../etc/passwd", None), ("there.txt", None), ("/a\0b", None)):
+            response, data = self.request("GET", "/_paste/kind.json?path=" + urllib.parse.quote(path), headers={"Remote-User": "tester"})
+            self.assertEqual((response.status, json.loads(data)["kind"]), (200, expected), path)
+        self.assertEqual(self.request("GET", "/_paste/kind.json?path=" + folder)[0].status, 401)
+
+    def test_should_not_show_files_outside_or_to_strangers(self):
+        self.assertEqual(self.request("GET", "/_paste/view?path=/etc/passwd", headers={"Remote-User": "tester"})[0].status, 404)
+        self.assertEqual(self.request("GET", "/_paste/view?path=/etc/passwd")[0].status, 401)
+        _, data = self.request("GET", "/_paste/config.json")
+        self.assertEqual(json.loads(data)["fileRoots"], [])
 
     def test_should_return_page_config(self):
         response, data = self.request("GET", "/_paste/config.json", headers={"Remote-User": "tester"})

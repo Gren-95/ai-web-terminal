@@ -1,5 +1,5 @@
 // Files tab of the menu, a file browser: walk the folders the server allows (DOWNLOAD_ROOTS), click a file to
-// download it, or type a path. In folders the server allows (UPLOAD_ROOTS) it can also
+// look at it (openfile.js), download it, or type a path. In folders the server allows (UPLOAD_ROOTS) it can also
 // upload. The server checks every path again.
 (function () {
   'use strict';
@@ -8,12 +8,14 @@
   var icon = window.claudeWeb.icon;
   var UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
   var UNREACHABLE = 'Could not reach the server. Reload the page and try again.';
+  var FILE_ICONS = /\.(png|jpe?g|gif|webp|avif|bmp)$/i;
   var list = null;
   var pathLine = null;
   var pathInput = null;
   var uploadHere = null;
   var uploadInput = null;
   var zipFolder = null;
+  var tray = window.claudeWeb.uploads.makeTray();
   var currentPath = '';
 
   function formatSize(bytes) {
@@ -84,11 +86,24 @@
     if (listing.parent !== null) {
       list.appendChild(makeEntry('up', 'Up one folder', '', function () { open(listing.parent); }));
     }
+    var files = listing.entries.filter(function (entry) { return entry.type !== 'dir'; })
+      .map(function (entry) { return entry.path; });
     listing.entries.forEach(function (entry) {
       if (entry.type === 'dir') {
         list.appendChild(makeEntry('folder', entry.name, 'Folder', function () { open(entry.path); }));
       } else {
-        list.appendChild(makeEntry('file', entry.name, formatSize(entry.size), function () { download(entry.path); }));
+        var item = makeEntry(FILE_ICONS.test(entry.name) ? 'image' : 'file', entry.name, formatSize(entry.size), function () {
+          window.claudeWeb.openFile(entry.path, files);
+        });
+        var get = document.createElement('button');
+        get.type = 'button';
+        get.className = 'cw-files-get';
+        get.title = 'Download';
+        get.setAttribute('aria-label', 'Download ' + entry.name);
+        get.appendChild(icon('download'));
+        get.addEventListener('click', function () { download(entry.path); });
+        item.appendChild(get);
+        list.appendChild(item);
       }
     });
     if (listing.entries.length === 0) {
@@ -118,26 +133,16 @@
 
   // Upload into the folder shown, keeping the file names. Never replaces a file.
   async function uploadInto(folder, files) {
-    for (var i = 0; i < files.length; i++) {
-      showNotice('Uploading ' + files[i].name + '...', false);
-      try {
-        var response = await fetch('/_paste/upload', {
-          method: 'POST',
-          headers: {
-            'Content-Type': files[i].type || 'application/octet-stream',
-            'X-File-Name': encodeURIComponent(files[i].name),
-            'X-Target-Dir': encodeURIComponent(folder)
-          },
-          body: files[i],
-          credentials: 'same-origin'
-        });
-        var result = await response.json();
-        showNotice(result.success ? 'Uploaded ' + files[i].name + '.' : result.error.message, !result.success);
-      } catch (error) {
-        showNotice(UNREACHABLE, true);
+    await Promise.all(files.map(async function (file) {
+      var upload = window.claudeWeb.uploads.start(file, tray, { folder: folder });
+      if (await upload.done) {
+        upload.remove();
+        showNotice('Uploaded ' + file.name + '.', false);
       }
+    }));
+    if (currentPath === folder) {
+      open(folder);
     }
-    open(folder);
   }
 
   function buildPanel(panel) {
@@ -187,6 +192,7 @@
 
     content.appendChild(pathLine);
     content.appendChild(list);
+    content.appendChild(tray);
     content.appendChild(uploadInput);
     zipFolder = document.createElement('button');
     zipFolder.type = 'button';
@@ -212,5 +218,19 @@
     }
   }));
 
-  window.claudeWeb.download = download; // for links to files (links.js)
+  // Opens the Files tab at a folder; false when there is no such folder to show.
+  async function showFolder(path) {
+    var response = await fetch('/_paste/list.json?path=' + encodeURIComponent(path), { credentials: 'same-origin' });
+    if (!response.ok) {
+      return false;
+    }
+    currentPath = path;
+    hasListing = true;
+    window.claudeWeb.menu.open('files');
+    return true;
+  }
+
+  // For openfile.js.
+  window.claudeWeb.download = download;
+  window.claudeWeb.showFolder = showFolder;
 })();
