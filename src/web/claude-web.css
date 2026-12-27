@@ -729,6 +729,61 @@ dialog.cw-dialog:focus {
   display: none;
 }
 
+/* A picture over the whole page (viewer.js). */
+#cw-viewer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: rgba(0, 0, 0, 0.92);
+  /* Pinches and drags are the viewer's, not the browser's. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#cw-viewer:focus {
+  outline: none;
+}
+
+#cw-viewer canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.cw-viewer-buttons {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 12px;
+}
+
+#cw-viewer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(40, 44, 54, 0.85);
+  color: #fff;
+  cursor: pointer;
+}
+
+#cw-viewer button .cw-icon {
+  margin: 0;
+}
+
 /* The on/off word stays for screen readers; sighted users see the highlighted entry, and in a
    list a switch at its end. */
 @media not ((pointer: coarse) or (max-width: 480px)) {

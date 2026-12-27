@@ -163,3 +163,129 @@ test('should leave placeholders out of the text to copy', async () => {
   assert.doesNotMatch(await page.inputValue('#cw-copy textarea'), /[\u{10EEEE}\u0305]/u);
   await context.close();
 });
+
+// The middle of the first picture on the screen, for a finger.
+function pictureSpot(page) {
+  return page.evaluate((mark) => {
+    const buffer = window.term.buffer.active;
+    const box = document.querySelector('.xterm-screen').getBoundingClientRect();
+    for (let y = 0; y < window.term.rows; y += 1) {
+      const at = buffer.getLine(buffer.viewportY + y).translateToString().indexOf(mark);
+      if (at !== -1) {
+        return { x: box.left + 1.5 * box.width / window.term.cols, y: box.top + (y + 0.5) * box.height / window.term.rows };
+      }
+    }
+    return null;
+  }, PLACEHOLDER);
+}
+
+const receive = (page, text) => page.evaluate((sequence) => {
+  window.claudeWebSocket.receive(new TextEncoder().encode('0' + sequence).buffer);
+}, text);
+const viewerSize = (page) => page.evaluate(() => {
+  const box = document.querySelector('#cw-viewer canvas').getBoundingClientRect();
+  return { width: box.width, left: box.left, pixels: document.querySelector('#cw-viewer canvas').width };
+});
+
+test('should open a tapped picture over the whole page on a phone, and zoom with two fingers', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await print(page, 'picture', send(60, SIZE) + placeholders(60, SIZE));
+  await waitForColour(page, RED, 1);
+  await page.evaluate(() => document.activeElement.blur());
+  const spot = await pictureSpot(page);
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  const width = page.viewportSize().width;
+  const whole = await viewerSize(page);
+  assert.ok(Math.abs(whole.width - width) < 1, 'as wide as the screen: ' + JSON.stringify(whole));
+  assert.notEqual(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea', 'no keyboard');
+
+  const session = await context.newCDPSession(page);
+  const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  await touch('touchStart', [[180, 400], [230, 400]]);
+  await touch('touchMove', [[155, 400], [255, 400]]);
+  await touch('touchEnd', []);
+  const zoomed = await viewerSize(page);
+  assert.ok(Math.abs(zoomed.width / whole.width - 2) < 0.1, 'twice as large: ' + JSON.stringify(zoomed));
+  await touch('touchStart', [[200, 400]]);
+  await touch('touchMove', [[230, 400]]);
+  await touch('touchMove', [[900, 400]]);
+  await touch('touchEnd', []);
+  assert.ok(Math.abs((await viewerSize(page)).left) < 1, 'moves no further than its edge');
+
+  // Beside the picture, once it is whole again.
+  await page.touchscreen.tap(200, 400);
+  await page.touchscreen.tap(200, 400);
+  assert.ok(Math.abs((await viewerSize(page)).width - width) < 1, 'a double tap goes back');
+  await page.touchscreen.tap(200, 60);
+  await page.waitForSelector('#cw-viewer', { state: 'hidden' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should turn the picture a quarter with the rotate button, and start upright the next time', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  const wide = { ...SIZE, width: 160, height: 80 };
+  await print(page, 'picture', send(63, wide) + placeholders(63, wide));
+  await waitForColour(page, RED, 1);
+  const box = () => page.locator('#cw-viewer canvas').boundingBox();
+  const view = page.viewportSize();
+  const spot = await pictureSpot(page);
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  const upright = await box();
+  assert.ok(Math.abs(upright.width - view.width) < 1 && Math.abs(upright.height - view.width / 2) < 1, JSON.stringify(upright));
+  await page.tap('#cw-viewer button[aria-label="Rotate"]');
+  const turned = await box();
+  assert.ok(Math.abs(turned.height / turned.width - 2) < 0.02, JSON.stringify(turned));
+  assert.ok(turned.height > view.height * 0.9 && turned.height <= view.height + 1 && turned.width <= view.width + 1, 'as large as fits: ' + JSON.stringify(turned));
+  assert.ok(turned.x >= -1 && turned.y >= -1, JSON.stringify(turned));
+  for (let i = 0; i < 3; i += 1) {
+    await page.tap('#cw-viewer button[aria-label="Rotate"]');
+  }
+  assert.deepEqual(await box(), upright, 'four quarters are a whole turn');
+  await page.tap('#cw-viewer button[aria-label="Rotate"]');
+  await page.tap('#cw-viewer button[aria-label="Close"]');
+  await page.waitForSelector('#cw-viewer', { state: 'hidden' });
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  assert.deepEqual(await box(), upright);
+  await context.close();
+});
+
+test('should click the picture for its sharper copy, and once more on closing', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await print(page, 'picture', send(61, SIZE) + placeholders(61, SIZE));
+  await waitForColour(page, RED, 1);
+  await typeLine(page, "printf '\\033[?1000h\\033[?1006h'; cat -v", { returns: false });
+  await page.waitForFunction(() => window.term.modes.mouseTrackingMode !== 'none');
+  const clicks = () => page.evaluate(() => {
+    const buffer = window.term.buffer.active;
+    let text = '';
+    for (let y = 0; y < buffer.length; y += 1) { text += buffer.getLine(y).translateToString(true); }
+    return (text.match(/\^\[\[<0;\d+;\d+M\^\[\[<0;\d+;\d+m/g) || []).length;
+  });
+  const spot = await pictureSpot(page);
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  await waitForScreen(page, /\^\[\[<0;1;\d+M\^\[\[<0;1;\d+m/);
+  assert.equal((await viewerSize(page)).pixels, 80);
+  // The program answers with the sharper copy, larger in the terminal.
+  await receive(page, send(61, { columns: 8, rows: 4, width: 1200, height: 40 }));
+  await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 1200);
+  await page.click('#cw-viewer button[aria-label="Close"]');
+  await page.waitForSelector('#cw-viewer', { state: 'hidden' });
+  await page.waitForTimeout(900);
+  assert.equal(await clicks(), 2);
+  await context.close();
+});
+
+test('should leave a press on a picture to the program on a desktop', async () => {
+  const { page, context } = await openPage(browser);
+  await print(page, 'picture', send(62, SIZE) + placeholders(62, SIZE));
+  await waitForColour(page, RED, 1);
+  const spot = await pictureSpot(page);
+  await page.mouse.click(spot.x, spot.y);
+  assert.equal(await page.locator('#cw-viewer').isVisible(), false);
+  await context.close();
+});

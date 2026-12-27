@@ -43,6 +43,7 @@
   var pending = null; // the picture whose parts are still arriving
   var arrivals = 0;
   var redraw = function () {};
+  var viewed = null; // the picture open in the viewer: { id, columns, clickedAt }
 
   // Reading the connection
 
@@ -234,6 +235,9 @@
       });
       dropOldest();
       redraw();
+      if (viewed && viewed.id === id) {
+        window.claudeWeb.viewer.show(bitmap);
+      }
     } catch (error) {
       console.warn('A picture in the terminal could not be read:', error);
     }
@@ -404,6 +408,74 @@
         }, ASK_AGAIN_MS);
       }, ASK_DELAY_MS);
     }
+
+    // On a phone a tap on a picture opens it over the whole page (viewer.js). What the terminal
+    // got is a thumbnail; Claude Code sends a sharper copy when the picture is clicked, which also
+    // makes it larger in the terminal. So the page clicks it, and once more on closing.
+    var TAP_MS = 500;
+    var TAP_PX = 10;
+    var SHARP_PIXELS = 1000;
+    var CLICKS_APART_MS = 700; // closer together they could be taken for a double click
+    var container = document.getElementById('terminal-container');
+    var touched = null;
+
+    function runAt(clientX, clientY) {
+      var box = screen.getBoundingClientRect();
+      var column = Math.floor((clientX - box.left) / box.width * term.cols);
+      var row = Math.floor((clientY - box.top) / box.height * term.rows);
+      return findRuns(term).filter(function (run) {
+        return run.y === row && column >= run.x && column < run.x + run.length;
+      })[0];
+    }
+
+    function click(run) {
+      var at = '\x1b[<0;' + (run.x + 1) + ';' + (run.y + 1);
+      window.claudeWebSocket.sendInput(at + 'M' + at + 'm');
+    }
+
+    function view(run) {
+      var picture = pictures.get(run.id);
+      var isSharp = Math.max(picture.bitmap.width, picture.bitmap.height) >= SHARP_PIXELS;
+      viewed = { id: run.id, columns: picture.columns, clickedAt: 0 };
+      window.claudeWeb.viewer.open(picture.bitmap, onViewerClosed);
+      if (!isSharp && term.modes.mouseTrackingMode !== 'none' && window.claudeWebSocket.isOpen()) {
+        viewed.clickedAt = Date.now();
+        click(run);
+      }
+    }
+
+    function onViewerClosed() {
+      var was = viewed;
+      viewed = null;
+      if (!was.clickedAt) {
+        return;
+      }
+      setTimeout(function () {
+        var picture = pictures.get(was.id);
+        var run = findRuns(term).filter(function (one) { return one.id === was.id; })[0];
+        // Only if the click did make it larger, and it is still on the screen.
+        if (!viewed && run && picture && picture.columns > was.columns && window.claudeWebSocket.isOpen()) {
+          click(run);
+        }
+      }, Math.max(0, was.clickedAt + CLICKS_APART_MS - Date.now()));
+    }
+
+    container.addEventListener('touchstart', function (event) {
+      var point = event.touches[0];
+      touched = event.touches.length === 1 ? { x: point.clientX, y: point.clientY, time: Date.now() } : null;
+    }, { capture: true, passive: true });
+    container.addEventListener('touchend', function (event) {
+      var point = event.changedTouches[0];
+      var isTap = touched && Date.now() - touched.time < TAP_MS &&
+        Math.hypot(point.clientX - touched.x, point.clientY - touched.y) < TAP_PX;
+      touched = null;
+      var run = isTap ? runAt(point.clientX, point.clientY) : null;
+      if (run && pictures.has(run.id)) {
+        // No mouse press for the terminal as well, which would open the phone's keyboard.
+        event.preventDefault();
+        view(run);
+      }
+    }, { capture: true, passive: false });
 
     redraw = draw;
     term.onWriteParsed(function () { hidePlaceholders(term); });
