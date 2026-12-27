@@ -190,3 +190,105 @@ test('should not take a zoomed page for one with the keyboard open', async () =>
   assert.deepEqual(await view(page), before);
   await context.close();
 });
+
+// A program that tracks the mouse, and what it is sent: +1 per step up, -1 per step down.
+async function trackWheel(page, isEven) {
+  await typeLine(page, "stty -echo; printf '\\033[?1000h\\033[?1006h'; exec sleep 300", { returns: false });
+  await page.waitForFunction(() => window.term.modes.mouseTrackingMode !== 'none');
+  await page.evaluate((even) => {
+    window.claudeWeb.setEvenScroll(even);
+    window.steps = [];
+    window.term.onData((data) => {
+      for (const [, button] of data.matchAll(/\x1b\[<(64|65);/g)) { window.steps.push({ up: button === '64' ? 1 : -1, at: performance.now() }); }
+    });
+  }, isEven);
+}
+const lines = (page) => page.evaluate(() => window.steps.reduce((sum, one) => sum + one.up, 0));
+const lineHeight = (page) => page.evaluate(() => document.querySelector('.xterm-screen').getBoundingClientRect().height / window.term.rows);
+
+test('should keep the text under the finger when the application moves a line per step', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/sessions.json', (route) => route.abort());
+  await trackWheel(page, true);
+  const touch = await touchWith(context, page);
+  const line = await lineHeight(page);
+  // Few and large moves, as from a quick finger, then a rest so nothing glides.
+  await touch('touchStart', [200, 200]);
+  for (const y of [260, 380, 500]) { await touch('touchMove', [200, y]); }
+  await page.waitForTimeout(200);
+  await touch('touchMove', [200, 500]);
+  await touch('touchEnd');
+  await page.waitForTimeout(SETTLE_MS);
+  assert.ok(Math.abs(await lines(page) - 300 / line) <= 1, `${await lines(page)} lines for ${300 / line}`);
+  await context.close();
+});
+
+test('should glide on after a quick swipe, slower and slower, until touched', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/sessions.json', (route) => route.abort());
+  await trackWheel(page, true);
+  const touch = await touchWith(context, page);
+  const flick = async () => {
+    await touch('touchStart', [200, 200]);
+    for (let y = 230; y <= 350; y += 30) { await touch('touchMove', [200, y]); await page.waitForTimeout(12); }
+    await touch('touchEnd');
+    return page.evaluate(() => performance.now());
+  };
+  // On a busy machine a flick can come out too slow to glide: again, until one does.
+  let after = [];
+  for (let tries = 0; tries < 4 && after.length <= 10; tries += 1) {
+    const left = await flick();
+    await page.waitForTimeout(2000);
+    after = await page.evaluate((from) => window.steps.filter((one) => one.at > from).map((one) => one.at - from), left);
+  }
+  assert.ok(after.length > 10, `${after.length} lines more`);
+  assert.ok(after.filter((at) => at < 300).length > after.filter((at) => at >= 300 && at < 600).length, 'slows down');
+  const settled = await lines(page);
+  await page.waitForTimeout(300);
+  assert.equal(await lines(page), settled, 'comes to rest');
+
+  await page.evaluate(() => { window.presses = 0; document.querySelector('.xterm-screen').addEventListener('mousedown', () => { window.presses += 1; }); });
+  let isGliding = false;
+  for (let tries = 0; tries < 8 && !isGliding; tries += 1) {
+    await flick();
+    const now = await lines(page);
+    await page.waitForTimeout(50);
+    isGliding = await lines(page) > now;
+  }
+  assert.equal(isGliding, true);
+  await touch('touchStart', [200, 400]);
+  const stopped = await lines(page);
+  await page.waitForTimeout(100);
+  await touch('touchEnd');
+  await page.waitForTimeout(300);
+  assert.equal(await lines(page), stopped, 'stops at once');
+  assert.equal(await page.evaluate(() => window.presses), 0, 'and presses nothing');
+  await context.close();
+});
+
+test('should send one step per movement to an application with steps of its own', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/sessions.json', (route) => route.abort());
+  await trackWheel(page, false);
+  const touch = await touchWith(context, page);
+  await touch('touchStart', [200, 200]);
+  for (const y of [300, 400, 500]) { await touch('touchMove', [200, y]); }
+  await page.waitForTimeout(200);
+  await touch('touchMove', [200, 500]);
+  await touch('touchEnd');
+  await page.waitForTimeout(SETTLE_MS);
+  assert.equal(await lines(page), 3);
+  await context.close();
+});
+
+test('should scroll by lines with a mouse wheel too', async () => {
+  const { page, context } = await openPage(browser);
+  await page.route('**/_paste/sessions.json', (route) => route.abort());
+  await trackWheel(page, true);
+  const line = await lineHeight(page);
+  await page.mouse.move(400, 300);
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(SETTLE_MS);
+  assert.equal(await lines(page), Math.trunc(100 / line));
+  await context.close();
+});

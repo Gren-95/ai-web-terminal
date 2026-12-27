@@ -83,6 +83,8 @@
       var result = await response.json();
       if (result.success) {
         showBadge(result.sessions);
+        var own = result.sessions.filter(function (session) { return session.name === currentName; })[0];
+        window.claudeWeb.setEvenScroll(Boolean(own && own.scrollsEvenly));
       }
     } catch (error) {
       // Offline, or signed out: the badge stays as it was.

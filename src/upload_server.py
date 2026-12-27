@@ -586,10 +586,11 @@ def list_sessions():
         # started before agents were known has none.
         path, _, agent = rest.rpartition("\t") if "\t" in rest else (rest, "", "")
         if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit() and output.isdigit():
-            state, context, done_since = session_state(name, int(output), runs == "1")
+            state, context, done_since = session_state(name, int(output), runs in ("1", "2"))
             sessions.append({"name": name, "attached": int(attached), "activity": int(activity),
                              "path": path, "agent": agent if agent in AGENT_IDS else None,
-                             "state": state, "contextPercent": context, "doneSince": done_since})
+                             "state": state, "contextPercent": context, "doneSince": done_since,
+                             "scrollsEvenly": runs == "2"})
     return sessions
 
 
