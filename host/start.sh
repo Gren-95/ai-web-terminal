@@ -125,14 +125,17 @@ esac
 
 case "$1" in
 	--list)
+		# After the session's own activity: when its window last changed, and whether
+		# Claude Code runs in it (1 or 0). tmux itself may name the shell that started it.
 		# The agent comes last: a path could hold a tab, an agent id cannot. It is read with an
 		# "a" in front: read joins tabs as it does spaces, so an empty field would vanish.
-		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	a#{@agent}	#{session_path}' 2>/dev/null |
-			while IFS='	' read -r name attached activity agent path; do
+		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	#{window_activity}	#{pane_tty}	a#{@agent}	#{session_path}' 2>/dev/null |
+			while IFS='	' read -r name attached activity output tty agent path; do
+				ps -o comm= -t "${tty#/dev/}" 2>/dev/null | grep -qx claude && runs=1 || runs=0
 				agent=${agent#a}
 				case "$name" in
-					"$SESSION") printf '\t%s\t%s\t%s\t%s\n' "$attached" "$activity" "$path" "$agent" ;;
-					"$SESSION"-*) printf '%s\t%s\t%s\t%s\t%s\n' "${name#"$SESSION"-}" "$attached" "$activity" "$path" "$agent" ;;
+					"$SESSION") printf '\t%s\t%s\t%s\t%s\t%s\t%s\n' "$attached" "$activity" "$output" "$runs" "$path" "$agent" ;;
+					"$SESSION"-*) printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "${name#"$SESSION"-}" "$attached" "$activity" "$output" "$runs" "$path" "$agent" ;;
 				esac
 			done
 		exit 0
@@ -183,7 +186,10 @@ case "$1" in
 	--kill)
 		check_name "$2"
 		# "=" makes tmux match the name exactly instead of by prefix.
-		exec tmux kill-session -t "=$(full_name "$2")"
+		tmux kill-session -t "=$(full_name "$2")" || exit 1
+		# Its numbers and state (host/statusline.py, host/notify.py) end with it.
+		[ -z "$STATUS_DIR" ] || rm -f "$STATUS_DIR/${2:-_default}.json" "$STATUS_DIR/${2:-_default}.state"
+		exit 0
 		;;
 	--rename)
 		check_name "$2"
@@ -196,7 +202,11 @@ case "$1" in
 			echo "A session with that name already exists."
 			exit 1
 		fi
-		exec tmux rename-session -t "=$(full_name "$2")" "$(full_name "$3")"
+		tmux rename-session -t "=$(full_name "$2")" "$(full_name "$3")" || exit 1
+		for kind in json state; do
+			[ ! -f "$STATUS_DIR/$2.$kind" ] || mv -f "$STATUS_DIR/$2.$kind" "$STATUS_DIR/$3.$kind"
+		done
+		exit 0
 		;;
 esac
 

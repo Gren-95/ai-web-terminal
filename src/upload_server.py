@@ -45,6 +45,16 @@ MAX_LOGGED_TEXT = 300
 # (same path as STATUS_DIR in host/start.conf). Empty turns the tool bar meters off.
 STATUS_DIR = os.environ.get("STATUS_DIR", "")
 DEFAULT_STATUS_FILE = "_default"
+# Claude Code animates while it works. A window that has been still for longer than this was
+# interrupted, which no hook tells.
+STILL_SECONDS = 20
+# And one that waits for an answer is still. One that moves, this long after it asked, was given
+# the answer and is at work: the hooks only tell when the approved command is done.
+MOVING_SECONDS = 3
+ANSWERED_SECONDS = 10
+SESSION_STATES = ("working", "waiting", "idle")
+# host/notify.py sends no Telegram messages while this file is in STATUS_DIR.
+TELEGRAM_OFF_FILE = "telegram.off"
 # The newest usage limit numbers of any Claude Code on the host (host/statusline.py).
 SHARED_USAGE_FILE = "_usage"
 MAX_STATUS_BYTES = 4096
@@ -72,6 +82,8 @@ def start_conf_value(name):
 # ON_ATTACH command does the matching, as only it knows how to recognise a device, and may
 # write what it saw to SEEN_DEVICES (one JSON object per line), which the menu offers to allow.
 ALLOWED_DEVICES = os.environ.get("ALLOWED_DEVICES") or start_conf_value("ALLOWED_DEVICES")
+# Only whether it is set: host/notify.py on the host reads the keys and sends the messages.
+TELEGRAM_FILE = os.environ.get("TELEGRAM_FILE") or start_conf_value("TELEGRAM_FILE")
 SEEN_DEVICES = os.environ.get("SEEN_DEVICES") or start_conf_value("SEEN_DEVICES")
 DEVICE_ENTRY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:_-]{0,63}$")
 MAX_DEVICE_NOTE = 80
@@ -350,11 +362,21 @@ VERSION = read_version()
 TTYD_VERSION = read_ttyd_version()
 
 
+def has_telegram():
+    return bool(TELEGRAM_FILE and STATUS_DIR)
+
+
+def telegram_off_path():
+    return os.path.join(STATUS_DIR, TELEGRAM_OFF_FILE)
+
+
 def page_config(user):
     """Settings and facts the browser scripts read at start."""
     return {"idleMinutes": IDLE_MINUTES, "hasSessions": bool(START_SCRIPT),
             "hasStatus": bool(STATUS_DIR), "hasDevices": bool(ALLOWED_DEVICES),
             "hasAgents": bool(START_SCRIPT),
+            "hasTelegram": has_telegram(),
+            "isTelegramOn": has_telegram() and not os.path.exists(telegram_off_path()),
             "version": VERSION, "ttydVersion": TTYD_VERSION, "user": user}
 
 
@@ -434,9 +456,9 @@ def clean_window(window):
     return {"percent": window["percent"], "resetsAt": clean_number(window.get("resetsAt"), 0, 1e11)}
 
 
-def read_status_file(name):
+def read_status_file(name, kind="json"):
     try:
-        with open(os.path.join(STATUS_DIR, name + ".json"), encoding="utf-8") as handle:
+        with open(os.path.join(STATUS_DIR, "%s.%s" % (name, kind)), encoding="utf-8") as handle:
             data = json.loads(handle.read(MAX_STATUS_BYTES))
     except (OSError, ValueError):
         return None
@@ -480,21 +502,42 @@ def read_status(session):
     }
 
 
+def session_state(name, output, is_running):
+    """What Claude Code does in a session (host/notify.py notes it) and how full its context
+    window is. Both None when it does not run there or nothing is known."""
+    if not STATUS_DIR or not is_running:
+        return None, None
+    name = name or DEFAULT_STATUS_FILE
+    noted = read_status_file(name, "state") or {}
+    state = noted.get("state")
+    if state not in SESSION_STATES:
+        state = None
+    if state == "working" and time.time() - output > STILL_SECONDS:
+        state = "idle"
+    since = clean_number(noted.get("since"), 0, 1e11) or 0
+    if state == "waiting" and time.time() - output <= MOVING_SECONDS and output - since > ANSWERED_SECONDS:
+        state = "working"
+    context = (read_status_file(name) or {}).get("context")
+    return state, clean_number(context.get("percent"), 0, 100) if isinstance(context, dict) else None
+
+
 def list_sessions():
     """Ask start.sh on the host for the running sessions."""
     result = run_start_script("--list")
     sessions = []
     for line in result.stdout.splitlines():
-        fields = line.split("\t", 3)
-        if len(fields) != 4:
+        fields = line.split("\t", 5)
+        if len(fields) != 6:
             continue
-        name, attached, activity, rest = fields
+        name, attached, activity, output, runs, rest = fields
         # The agent is last, after the folder: an id never holds a tab, a folder may. A session
         # started before agents were known has none.
         path, _, agent = rest.rpartition("\t") if "\t" in rest else (rest, "", "")
-        if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit():
+        if SESSION_NAME.match(name) and attached.isdigit() and activity.isdigit() and output.isdigit():
+            state, context = session_state(name, int(output), runs == "1")
             sessions.append({"name": name, "attached": int(attached), "activity": int(activity),
-                             "path": path, "agent": agent if agent in AGENT_IDS else None})
+                             "path": path, "agent": agent if agent in AGENT_IDS else None,
+                             "state": state, "contextPercent": context})
     return sessions
 
 
@@ -847,7 +890,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         routes = {"/_paste/upload": "upload", "/_paste/sessions/end": "end",
                   "/_paste/sessions/rename": "rename", "/_paste/devices": "devices",
-                  "/_paste/sessions/new": "new", "/_paste/agents": "agents"}
+                  "/_paste/sessions/new": "new", "/_paste/agents": "agents",
+                  "/_paste/telegram": "telegram"}
         action = routes.get(self.path)
         if action is None:
             self.discard_body()
@@ -868,10 +912,34 @@ class Handler(BaseHTTPRequestHandler):
             self.change_devices()
         elif action == "agents":
             self.choose_agents()
+        elif action == "telegram":
+            self.switch_telegram()
         elif action == "new":
             self.new_session()
         else:
             self.change_session(action)
+
+    def switch_telegram(self):
+        """Turns the host's Telegram messages on or off."""
+        body = self.read_json_body()
+        if body is None:
+            return
+        is_on = body.get("isOn")
+        if not has_telegram() or not isinstance(is_on, bool):
+            self.send_failure(400, "bad_request", "Telegram messages are not set up on the server.")
+            return
+        try:
+            if not is_on:
+                with open(telegram_off_path(), "w", encoding="utf-8"):
+                    pass
+            elif os.path.exists(telegram_off_path()):
+                os.remove(telegram_off_path())
+        except OSError as error:
+            print("telegram switch: %s" % error, file=sys.stderr, flush=True)
+            self.send_failure(500, "not_saved", "The setting could not be saved.")
+            return
+        self.audit("telegram_on" if is_on else "telegram_off")
+        self.send_json(200, {"success": True})
 
     def devices_state(self):
         entries = allowed_entries(allowed_lines())

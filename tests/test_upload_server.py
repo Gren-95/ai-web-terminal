@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import struct
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -238,6 +239,9 @@ class AclTest(unittest.TestCase):
         self.assertFalse(upload_server.others_can_read(path))
 
 
+UNKNOWN = {"state": None, "contextPercent": None}
+
+
 class SessionListTest(unittest.TestCase):
     def run_with_output(self, output):
         finished = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
@@ -247,20 +251,36 @@ class SessionListTest(unittest.TestCase):
 
     def test_should_parse_default_and_named_sessions(self):
         sessions, run = self.run_with_output(
-            "\t1\t1700000000\t/srv\tclaude\nblog\t0\t1700000100\t/srv/my\tblog\tcodex\nold\t0\t5\t/x\t\n")
+            "\t1\t1700000000\t5\t1\t/srv\tclaude\nblog\t0\t1700000100\t5\t0\t/srv/my\tblog\tcodex\nold\t0\t5\t5\t0\t/x\t\n")
         self.assertEqual(sessions, [
-            {"name": "", "attached": 1, "activity": 1700000000, "path": "/srv", "agent": "claude"},
-            {"name": "blog", "attached": 0, "activity": 1700000100, "path": "/srv/my\tblog", "agent": "codex"},
-            {"name": "old", "attached": 0, "activity": 5, "path": "/x", "agent": None}])
+            {"name": "", "attached": 1, "activity": 1700000000, "path": "/srv", "agent": "claude", **UNKNOWN},
+            {"name": "blog", "attached": 0, "activity": 1700000100, "path": "/srv/my\tblog", "agent": "codex", **UNKNOWN},
+            {"name": "old", "attached": 0, "activity": 5, "path": "/x", "agent": None, **UNKNOWN}])
         self.assertEqual(run.call_args[0][0][-2:], ["/srv/claude-web/start.sh", "--list"])
 
     def test_should_skip_lines_with_unexpected_names_or_counts(self):
         sessions, _ = self.run_with_output(
-            "bad name\t1\t1\t/\n<script>\t0\t1\t/\nok\tmany\t1\t/\nshort\t1\nfine\t2\t5\t/x\n")
-        self.assertEqual(sessions, [{"name": "fine", "attached": 2, "activity": 5, "path": "/x", "agent": None}])
+            "bad name\t1\t1\t1\t0\t/\n<script>\t0\t1\t1\t0\t/\nok\tmany\t1\t1\t0\t/\nshort\t1\nfine\t2\t5\t5\t0\t/x\n")
+        self.assertEqual(sessions, [{"name": "fine", "attached": 2, "activity": 5, "path": "/x", "agent": None, **UNKNOWN}])
+
+    def test_should_tell_what_claude_code_does_in_each_session(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for name, state in (("_default", "working"), ("still", "working"), ("asks", "waiting"), ("approved", "waiting"), ("gone", "waiting"), ("odd", "<b>")):
+            with open(os.path.join(folder, name + ".state"), "w") as handle:
+                json.dump({"state": state, "since": 1}, handle)
+        with open(os.path.join(folder, "asks.json"), "w") as handle:
+            json.dump({"context": {"percent": 41.6}}, handle)
+        now = int(time.time())
+        lines = [("", now, 1), ("still", now - 60, 1), ("asks", now - 900, 1), ("approved", now, 1),
+                 ("gone", now, 0), ("odd", now, 1)]
+        with mock.patch.object(upload_server, "STATUS_DIR", folder):
+            sessions, _ = self.run_with_output("".join("%s\t0\t1\t%d\t%d\t/x\tclaude\n" % line for line in lines))
+        self.assertEqual([(one["state"], one["contextPercent"]) for one in sessions],
+                         [("working", None), ("idle", None), ("waiting", 41.6), ("working", None), (None, None), (None, None)])
 
     def test_should_take_only_known_agents(self):
-        sessions, _ = self.run_with_output("a\t0\t1\t/x\t$(reboot)\n")
+        sessions, _ = self.run_with_output("a\t0\t1\t1\t0\t/x\t$(reboot)\n")
         self.assertEqual(sessions[0]["agent"], None)
 
     def test_should_return_empty_list_when_no_sessions(self):
@@ -387,6 +407,21 @@ class HttpTest(unittest.TestCase):
         self.upload(b"new", SIGNED_IN)
         self.assertFalse(os.path.exists(old))
         self.assertTrue(os.path.exists(unrelated))
+
+    def test_should_switch_telegram_messages_off_and_on(self):
+        def switch(body, headers=SIGNED_IN):
+            response, _ = self.request("POST", "/_paste/telegram", json.dumps(body).encode(), headers)
+            _, data = self.request("GET", "/_paste/config.json", headers={"Remote-User": "tester"})
+            config = json.loads(data)
+            return response.status, config["hasTelegram"], config["isTelegramOn"]
+
+        self.assertEqual(switch({"isOn": False}), (400, False, False))
+        with mock.patch.object(upload_server, "TELEGRAM_FILE", "/on/the/host"):
+            self.assertEqual(switch({"isOn": False}), (200, True, False))
+            self.assertTrue(os.path.exists(os.path.join(upload_server.STATUS_DIR, "telegram.off")))
+            self.assertEqual(switch({"isOn": "yes"}), (400, True, False))
+            self.assertEqual(switch({"isOn": True}, {"Remote-User": "tester", "Origin": "https://evil.example"}), (403, True, False))
+            self.assertEqual(switch({"isOn": True}), (200, True, True))
 
     def test_should_return_page_config(self):
         response, data = self.request("GET", "/_paste/config.json", headers={"Remote-User": "tester"})

@@ -80,7 +80,8 @@ working; open the page again, on any device, and you are back where you left off
   path is typed into the prompt.
 - Pictures show in the conversation, as in kitty or Ghostty, also through tmux.
 - Context window and usage limit meters in the tool bar, from Claude Code's status line.
-- A notification when Claude finishes or needs you, in the browser or as a push message.
+- A notification when Claude finishes or needs you, in the browser or as a Telegram message, and
+  the Sessions list shows which session is working, needs you or is idle.
 
 **Everywhere**
 
@@ -93,7 +94,7 @@ for it: tmux gets the new size, and you can keep typing with it open.
 
 | Menu tab | What is in it |
 |---|---|
-| Settings | Theme (as the browser is set, light or dark), font, tool bar below the terminal, swipe keys, bell notifications, meters, screen wake lock |
+| Settings | Theme (as the browser is set, light or dark), font, tool bar below the terminal, swipe keys, bell notifications, Telegram messages, meters, screen wake lock |
 | Agents | The agents this server offers, which are installed, and the default |
 | Files | The file browser; below it, the screen as plain text to copy |
 | Devices | The devices allowed to attach without an attach notification |

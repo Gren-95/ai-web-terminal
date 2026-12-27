@@ -64,12 +64,11 @@
   // One line is typed as if on a keyboard. Several lines go as a paste, which a program that
   // asks for it (Claude Code does) takes as one message instead of sending each line. With
   // nothing written, Send is the Enter key.
-  function deliver() {
+  function sendMessage(message) {
     var term = window.term;
-    var message = text.value.replace(/\r\n?/g, '\n');
     if (!term || !window.claudeWebSocket.isOpen()) {
       window.claudeWeb.showNotice('Not connected. The message is kept.', true);
-      return;
+      return false;
     }
     if (message.indexOf('\n') !== -1) {
       term.paste(message);
@@ -77,8 +76,14 @@
       term.input(message, true);
     }
     setTimeout(function () { term.input('\r', true); }, message ? ENTER_DELAY_MS : 0);
-    text.value = '';
-    changed();
+    return true;
+  }
+
+  function deliver() {
+    if (sendMessage(text.value.replace(/\r\n?/g, '\n'))) {
+      text.value = '';
+      changed();
+    }
   }
 
   text.addEventListener('input', changed);
@@ -109,6 +114,7 @@
     }
   }).observe(row);
 
+  window.claudeWeb.sendMessage = sendMessage; // for the quick replies (replies.js)
   text.value = window.localStorage.getItem(DRAFT_SETTING) || '';
   fitHeight();
 })();

@@ -17,6 +17,8 @@ so on), so two devices never share one screen by surprise. From then on the plai
 that session again on that device. Opening a session by its address, or choosing one in the
 Sessions dialog, makes it the device's session.
 
+- With the hooks from [Notifications](#notifications), the list shows whether Claude Code is
+  working, needs you or is idle in each session, and how full its context window is.
 - The Sessions button in the tool bar lists the running sessions with their working directory
   and last activity. A press on one switches to it; the dialog also creates, renames and ends them.
 - `WORKDIR_<name>` in `host/start.conf` gives a named session its own working directory.
@@ -97,7 +99,7 @@ protocol (the kind with placeholder characters, which works through tmux).
 - Claude Code asks about the terminal only when it starts. In a session that was running before,
   end it and continue the conversation with `claude --continue`.
 - On a phone, a tap on a picture opens it over the whole page: pinch or double-tap to zoom, drag to
-  move, the round arrow to turn it, and the close button, a tap beside it or Back to close. The page asks Claude Code for the
+  move, the round arrow to turn it, the arrow out of the box to share or save it, and the close button, a tap beside it or Back to close. The page asks Claude Code for the
   sharper copy it has for a clicked picture (up to about 1200 pixels wide).
 - Background sessions (`claude attach`) send no pictures.
 - After a reload or on another device the pictures come back by themselves in a moment.
@@ -121,6 +123,8 @@ If text is selected in the terminal, that selection is shown instead.
   message and presses Enter (Ctrl+Enter does the same). Several lines go as one paste, so Claude
   Code takes them as one message. With the box empty, Send is the Enter key. An unsent message
   is kept when the page is loaded again. Tap the terminal to type straight into it instead.
+- The speech bubble beside it opens a row of quick replies (yes, continue, /compact), each sent with
+  one press. The pencil at the end of the row changes them; they are kept in this browser.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered
   with first: Esc, Shift+Tab, Up, Down, Enter, Ctrl+C, then Tab, Ctrl, Alt, Left and Right.
   The Keys button folds the row away, and the choice is kept.
@@ -185,21 +189,43 @@ notification.
 Claude Code rings the bell when it finishes or needs input once its notification channel
 is set to the terminal bell (`/config` in Claude Code, Notifications).
 
-**As a push message.** Works with the browser closed. Add hooks to
-`~/.claude/settings.json` on the host. This example uses ntfy; any command works:
+**As a Telegram message.** Works with the browser closed: one when Claude asks a question or
+needs your permission, and one when it is done after working for a minute or more.
 
-```json
-{
-  "hooks": {
-    "Stop": [
-      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude finished' https://ntfy.sh/your-topic" } ] }
-    ],
-    "Notification": [
-      { "hooks": [ { "type": "command", "command": "curl -s -d 'Claude needs input' https://ntfy.sh/your-topic" } ] }
-    ]
-  }
-}
-```
+1. Make a bot with [@BotFather](https://t.me/BotFather), write it a message, and find your chat id
+   at `https://api.telegram.org/bot<token>/getUpdates`.
+2. Put both in a file on the host that only root can read (`chmod 600`):
 
-`Stop` runs each time Claude ends a turn, `Notification` when it waits for permission or
-input. The hooks apply to every Claude Code session of that user, including ones over SSH.
+   ```sh
+   TELEGRAM_TOKEN=123456:your-token
+   TELEGRAM_CHAT_ID=123456789
+   ```
+
+3. In `host/start.conf` set `TELEGRAM_FILE` to that file, and `PAGE_URL` to the page's address if
+   the message should link to the session. `STATUS_DIR` has to be set too ([Meters](#context-and-usage-meters)).
+   Restart the container. Try it: `host/notify.py send "Hello"`.
+4. Add the hooks to `~/.claude/settings.json` on the host, or to the `.claude/settings.json` of the
+   directory the sessions start in. They also fill in the Sessions list, with or without Telegram:
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "PreToolUse": [{ "matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "PostToolUse": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "Notification": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "Stop": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }],
+       "SessionEnd": [{ "hooks": [{ "type": "command", "command": "/srv/claude-web/host/notify.py" }] }]
+     }
+   }
+   ```
+
+Messages are for when you are away. While somebody uses the web terminal, a message waits until they
+have done nothing for three minutes, and is dropped if they do something after Claude stopped. With
+no page open it goes after 20 seconds. It names the session and
+never holds what was said. Only sessions of the web terminal count, not background ones or Claude
+Code over SSH. Telegram when Claude is done or needs you, in the menu settings, turns the messages
+off for the whole server. For another service, use hooks with a command of your own on `Stop` and
+`Notification`.

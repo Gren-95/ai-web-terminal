@@ -310,6 +310,13 @@ dialog.cw-modal {
   font: 15px system-ui, sans-serif;
 }
 
+/* At the top on a phone, in the middle sideways, clear of the on-screen keyboard and a notch. */
+@media (pointer: coarse), (max-width: 480px) {
+  dialog.cw-modal {
+    margin: calc(12px + env(safe-area-inset-top, 0px)) auto auto;
+  }
+}
+
 dialog.cw-modal:focus {
   outline: none;
 }
@@ -1024,6 +1031,7 @@ dialog.cw-dialog:focus {
 }
 
 #cw-sessions .cw-session-name,
+#cw-sessions .cw-session-state,
 #cw-sessions .cw-session-detail {
   display: block;
   overflow-wrap: anywhere;
@@ -1032,6 +1040,38 @@ dialog.cw-dialog:focus {
 #cw-sessions .cw-session-detail {
   color: var(--cw-muted);
   font-size: 13px;
+}
+
+#cw-sessions .cw-session-state {
+  margin: 2px 0;
+  font-size: 14px;
+}
+
+/* A dot, besides the word: hollow when idle, filled at work, in a ring when it needs you. */
+#cw-sessions .cw-session-state:not([data-state=""])::before {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border: 2px solid var(--cw-muted);
+  border-radius: 50%;
+}
+
+#cw-sessions .cw-session-state[data-state="working"]::before {
+  border-color: var(--cw-on-edge);
+  background: var(--cw-on-edge);
+}
+
+#cw-sessions .cw-session-state[data-state="waiting"] {
+  font-weight: 600;
+}
+
+#cw-sessions .cw-session-state[data-state="waiting"]::before {
+  border-color: #d97706;
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.3);
 }
 
 #cw-sessions li button {
@@ -1328,6 +1368,7 @@ dialog.cw-dialog:focus {
     order: 1;
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: flex-end;
     padding: 6px 8px;
@@ -1342,7 +1383,7 @@ dialog.cw-dialog:focus {
 
   /* 16px letters: with smaller ones iPhones zoom the page in on focus. */
   #cw-compose-text {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     box-sizing: border-box;
     min-width: 0;
     min-height: 40px;
@@ -1383,14 +1424,43 @@ dialog.cw-dialog:focus {
   }
 
   /* File: quiet, so Send stays the one that stands out. */
-  #cw-compose button.cw-attach {
+  #cw-compose button.cw-attach,
+  #cw-compose button.cw-replies-toggle {
     width: 40px;
     background: transparent;
     color: var(--cw-muted);
   }
 
+  #cw-compose button.cw-replies-toggle[aria-expanded="true"] {
+    background: var(--cw-on);
+    color: var(--cw-on-edge);
+  }
+
   #cw-compose .cw-bar-label {
     display: none;
+  }
+
+  /* One row above the box, swiped sideways when it is too long. */
+  #cw-replies {
+    flex: 1 0 100%;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #cw-replies[hidden] {
+    display: none;
+  }
+
+  #cw-compose #cw-replies button {
+    width: auto;
+    min-width: 44px;
+    padding: 0 14px;
+    background: var(--cw-field);
+    color: var(--cw-text);
+    font: 15px system-ui, sans-serif;
+    white-space: nowrap;
   }
 
   #cw-compose button .cw-icon {
@@ -1401,6 +1471,30 @@ dialog.cw-dialog:focus {
     outline: 2px solid var(--cw-focus);
     outline-offset: 2px;
   }
+}
+
+#cw-replies-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 18px 18px;
+}
+
+#cw-replies-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#cw-replies-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--cw-border);
+  border-radius: 8px;
+  background: var(--cw-field);
+  color: var(--cw-text);
+  font: 16px/1.5 system-ui, sans-serif;
 }
 
 /* ---- The Devices tab (devices.js) ---- */

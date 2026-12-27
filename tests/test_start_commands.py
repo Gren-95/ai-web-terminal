@@ -142,9 +142,27 @@ class AgentCommands(unittest.TestCase):
             subprocess.run([str(fake)], capture_output=True, timeout=5)
         except PermissionError:
             self.skipTest("the temporary folder does not let programs run (noexec)")
-        fake.write_text("#!/bin/sh\nprintf 'claude-web\\t1\\t5\\ta\\t/srv/my dir\\nclaude-web-w\\t0\\t6\\tacodex\\t/w\\n'\n")
+        fake.write_text("#!/bin/sh\nprintf 'claude-web\\t1\\t5\\t7\\t/dev/none1\\ta\\t/srv/my dir\\nclaude-web-w\\t0\\t6\\t8\\t/dev/none2\\tacodex\\t/w\\n'\n")
         lines = self.run_script("--list").stdout.splitlines()
-        self.assertEqual(lines, ["\t1\t5\t/srv/my dir\t", "w\t0\t6\t/w\tcodex"])
+        self.assertEqual(lines, ["\t1\t5\t7\t0\t/srv/my dir\t", "w\t0\t6\t8\t0\t/w\tcodex"])
+
+    def test_should_move_and_remove_the_status_files_with_their_session(self):
+        fake = self.dir / "bin" / "tmux"
+        try:
+            subprocess.run([str(fake)], capture_output=True, timeout=5)
+        except PermissionError:
+            self.skipTest("the temporary folder does not let programs run (noexec)")
+        fake.write_text("#!/bin/sh\n[ \"$1\" != has-session ]\n")
+        status = self.dir / "status"
+        status.mkdir()
+        with open(self.dir / "start.conf", "a") as handle:
+            handle.write(f"STATUS_DIR={status}\n")
+        for name in ("old.json", "old.state", "other.json"):
+            (status / name).write_text("{}")
+        self.assertEqual(self.run_script("--rename", "old", "new").returncode, 0)
+        self.assertEqual(sorted(path.name for path in status.iterdir()), ["new.json", "new.state", "other.json"])
+        self.assertEqual(self.run_script("--kill", "new").returncode, 0)
+        self.assertEqual([path.name for path in status.iterdir()], ["other.json"])
 
     def test_should_know_the_same_agents_as_the_upload_server(self):
         script = SCRIPT.read_text()

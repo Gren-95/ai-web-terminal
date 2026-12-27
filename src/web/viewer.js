@@ -1,6 +1,6 @@
 // A picture over the whole page, for phones, where the ones in the terminal are too small to see
-// anything in (pictures.js opens it on a tap). Pinch or double-tap to zoom, drag to move, and
-// a button turns it a quarter; the close button, a tap beside the picture, Esc or the phone's Back closes it.
+// anything in (pictures.js opens it on a tap). Pinch or double-tap to zoom, drag to move, 
+// buttons share or save it and turn it a quarter; the close button, a tap beside the picture, Esc or the phone's Back closes it.
 (function () {
   'use strict';
 
@@ -30,6 +30,28 @@
     buttons.appendChild(button);
   }
 
+  // To the phone's share sheet, which can also save it; a download where there is none.
+  addButton('share', 'Share or save', function () {
+    canvas.toBlob(async function (blob) {
+      var stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+      var file = new File([blob], 'picture-' + stamp + '.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            return; // closed without choosing
+          }
+        }
+      }
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = file.name;
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+    }, 'image/png');
+  });
   // A quarter to the right, and the whole picture in view again: a wide one fills an upright phone.
   addButton('rotate', 'Rotate', function () {
     quarters = (quarters + 1) % 4;
