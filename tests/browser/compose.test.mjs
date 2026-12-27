@@ -135,7 +135,7 @@ test('should send a quick reply with one press, and leave the message being writ
   await page.fill(BOX, 'half a mess');
   await page.focus(BOX);
   await page.tap(REPLIES);
-  assert.deepEqual(await page.locator('#cw-replies button').allTextContents(), ['yes', 'continue', '/compact', '']);
+  assert.deepEqual(await page.locator('#cw-replies button').allTextContents(), ['yes', 'continue', 'anything else', '/compact', '']);
   const box = await page.locator('#cw-compose').boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width + 1);
   await page.tap('#cw-replies button:has-text("continue")');
@@ -162,6 +162,6 @@ test('should let the quick replies be changed, and bring the first ones back', a
   await page.waitForSelector(REPLIES);
   await page.tap(REPLIES);
   assert.deepEqual(await page.locator('#cw-replies button').allTextContents(), ['run the tests', 'no', '']);
-  assert.deepEqual(await edit(''), ['yes', 'continue', '/compact', '']);
+  assert.deepEqual(await edit(''), ['yes', 'continue', 'anything else', '/compact', '']);
   await context.close();
 });

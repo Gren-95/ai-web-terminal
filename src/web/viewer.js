@@ -158,6 +158,12 @@
     dialog.setPointerCapture(event.pointerId);
   });
 
+  // A swipe is ours alone. Left to the browser too, it counts as a scroll that glides on, and the
+  // next tap, on a button say, only stops that.
+  dialog.addEventListener('touchmove', function (event) {
+    event.preventDefault();
+  }, { passive: false });
+
   dialog.addEventListener('pointermove', function (event) {
     var finger = fingers.get(event.pointerId);
     if (!finger) {

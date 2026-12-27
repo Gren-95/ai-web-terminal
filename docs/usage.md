@@ -143,7 +143,7 @@ If text is selected in the terminal, that selection is shown instead.
   are buttons above the text box, also those with ticks and a next question.
 - Pinch the terminal to zoom in on it, and drag to move around; the bar and the text box stay as they
   are. The size of the text, and with it how much fits on a line, only changes with the slider.
-- The speech bubble beside it opens a row of quick replies (yes, continue, /compact), each sent with
+- The speech bubble beside it opens a row of quick replies (yes, continue, anything else, /compact), each sent with
   one press. The pencil at the end of the row changes them; they are kept in this browser.
 - The key buttons have a row of their own above the bar, with what Claude Code is answered
   with first: Esc, Shift+Tab, Up, Down, Enter, Ctrl+C, then Tab, Ctrl, Alt, Left and Right.
