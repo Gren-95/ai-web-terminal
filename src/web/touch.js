@@ -1,8 +1,9 @@
 // Touch gestures on the terminal:
 //   pinch               zoom the terminal's view, as one does a photo. The text size, and with it
 //                       how much fits on a line, only changes with the slider (display.js)
-//   swipe up or down    scroll. Sent on as wheel events, so an application that tracks the
-//                       mouse (tmux, less) scrolls itself, and otherwise the scrollback moves
+//   swipe up or down    scroll, and glide on after a quick one until touched. Sent on as wheel
+//                       events, so an application that tracks the mouse (tmux, less) scrolls
+//                       itself, and otherwise the scrollback moves
 //   swipe when zoomed   move the view; at its top or bottom edge the rest of the way scrolls
 //   swipe sideways      arrow keys, if turned on in the menu
 //   long press          paste the clipboard
@@ -18,6 +19,12 @@
   var CONTEXT_MENU_GUARD_MS = 1000;
   var MAX_ZOOM = 6;
   var SNAP_ZOOM = 1.1; // nearly out again is out
+  // The glide: how the speed fades, and the speeds (pixels per millisecond) it starts and ends at.
+  var GLIDE_FADE_MS = 325;
+  var GLIDE_FROM = 0.25;
+  var GLIDE_TO = 0.04;
+  var SPEED_WINDOW_MS = 100;
+  var MAX_LINES_AT_ONCE = 30;
   var LEFT = '\x1b[D';
   var RIGHT = '\x1b[C';
   var container = document.getElementById('terminal-container');
@@ -28,6 +35,9 @@
   var zoom = 1;
   var panX = 0; // where the zoomed view starts, never above 0
   var panY = 0;
+  var isEven = false; // the application scrolls one line per wheel step (setEvenScroll)
+  var restY = 0; // what is left of a line
+  var glide = null;
 
   window.claudeWeb.menu.addToggle('Swipe sideways for arrow keys', 'keyboard', isSidewaysOn, function (isOn) {
     isSidewaysOn = isOn;
@@ -96,13 +106,74 @@
   }
 
   // xterm.js turns a wheel event into whatever the application asked for.
-  function sendWheel(deltaY, x, y) {
+  function dispatchWheel(delta, mode, x, y) {
     var screen = container.querySelector('.xterm-screen');
     if (screen) {
       screen.dispatchEvent(new WheelEvent('wheel', Object.assign({
-        deltaY: deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, bubbles: true, cancelable: true
+        deltaY: delta, deltaMode: mode, bubbles: true, cancelable: true
       }, unzoomed(x, y))));
     }
+  }
+
+  // Scrolls by a way on the screen. An application gets one step per wheel event, however far that
+  // goes. One that moves a line per step is sent as many as there are lines on the way, so the text
+  // stays with the finger; for others, whose steps are larger, one at a time is right.
+  function sendWheel(deltaY, x, y) {
+    if (!isEven || window.term.modes.mouseTrackingMode === 'none') {
+      dispatchWheel(deltaY, WheelEvent.DOM_DELTA_PIXEL, x, y);
+      return;
+    }
+    var line = container.querySelector('.xterm-screen').getBoundingClientRect().height / window.term.rows;
+    if (restY * deltaY < 0) {
+      restY = 0;
+    }
+    restY += deltaY;
+    var lines = Math.trunc(restY / line);
+    restY -= lines * line;
+    for (var sent = 0; sent < Math.min(Math.abs(lines), MAX_LINES_AT_ONCE); sent++) {
+      dispatchWheel(Math.sign(lines), WheelEvent.DOM_DELTA_LINE, x, y);
+    }
+  }
+
+  // ---- Gliding on -------------------------------------------------------------------------
+
+  // Pixels per millisecond over the last moments of a swipe; 0 if the finger rested before it left.
+  function speedOf(trail, now) {
+    var from = trail.findIndex(function (one) { return now - one.time <= SPEED_WINDOW_MS; });
+    if (from === -1) {
+      return 0;
+    }
+    // With the one before: a busy phone may have told of only one move in that time.
+    var first = trail[Math.max(0, from - 1)];
+    var last = trail[trail.length - 1];
+    return last.time > first.time ? (last.y - first.y) / (last.time - first.time) : 0;
+  }
+
+  function stopGlide() {
+    if (glide) {
+      cancelAnimationFrame(glide.frame);
+      glide = null;
+    }
+  }
+
+  function startGlide(speed, x, y) {
+    if (Math.abs(speed) < GLIDE_FROM || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    var before = performance.now();
+    glide = { frame: 0 };
+    function step(now) {
+      var passed = Math.min(100, Math.max(0, now - before));
+      before = now;
+      sendWheel(-speed * passed, x, y);
+      speed *= Math.exp(-passed / GLIDE_FADE_MS);
+      if (Math.abs(speed) < GLIDE_TO) {
+        glide = null;
+      } else {
+        glide.frame = requestAnimationFrame(step);
+      }
+    }
+    glide.frame = requestAnimationFrame(step);
   }
 
   function sendPress(x, y) {
@@ -125,6 +196,8 @@
 
   function onStart(event) {
     lastTouchAt = Date.now();
+    var hasStopped = Boolean(glide);
+    stopGlide();
     forget();
     if (!window.term) {
       return;
@@ -139,8 +212,8 @@
     var point = event.touches[0];
     touch = {
       startX: point.clientX, startY: point.clientY, lastX: point.clientX, lastY: point.clientY,
-      direction: null, arrowRest: 0,
-      timer: setTimeout(function () {
+      direction: hasStopped ? 'stopped' : null, arrowRest: 0, trail: [],
+      timer: hasStopped ? 0 : setTimeout(function () {
         touch.direction = 'pressed';
         pasteClipboard();
       }, LONG_PRESS_MS)
@@ -162,7 +235,7 @@
     var point = event.touches[0];
     var totalX = point.clientX - touch.startX;
     var totalY = point.clientY - touch.startY;
-    if (!touch.direction) {
+    if (!touch.direction || touch.direction === 'stopped') {
       if (Math.abs(totalX) < MOVE_TOLERANCE_PX && Math.abs(totalY) < MOVE_TOLERANCE_PX) {
         return;
       }
@@ -181,6 +254,7 @@
         sendWheel(panY - wantedY, point.clientX, point.clientY);
       }
     } else if (touch.direction === 'vertical') {
+      touch.trail.push({ y: point.clientY, time: event.timeStamp });
       sendWheel(touch.lastY - point.clientY, point.clientX, point.clientY);
     } else if (isSidewaysOn) {
       touch.arrowRest += point.clientX - touch.lastX;
@@ -202,6 +276,13 @@
       }
       return;
     }
+    if (touch && touch.direction === 'stopped') {
+      // Only stopped the glide: no press on what happened to be there.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else if (touch && touch.direction === 'vertical' && event.type === 'touchend') {
+      startGlide(speedOf(touch.trail, event.timeStamp), touch.lastX, touch.lastY);
+    }
     // Links and pictures answer to a tap first (links.js, pictures.js). Without zoom the browser's
     // own mouse press is right.
     if (touch && !touch.direction && zoom > 1 && event.type === 'touchend' && !event.defaultPrevented) {
@@ -215,6 +296,34 @@
   container.addEventListener('touchmove', onMove, { capture: true, passive: false });
   container.addEventListener('touchend', onEnd, { capture: true, passive: false });
   container.addEventListener('touchcancel', onEnd, { capture: true, passive: false });
+  // Doing anything else ends the glide too, so its steps do not get between what is typed. A touch on
+  // the terminal is seen to in onStart.
+  window.addEventListener('pointerdown', function (event) {
+    if (!container.contains(event.target)) {
+      stopGlide();
+    }
+  }, true);
+  window.addEventListener('keydown', stopGlide, true);
+
+  // A mouse wheel or touchpad goes the same way, for an application that moves a line per step.
+  container.addEventListener('wheel', function (event) {
+    if (!event.isTrusted || !isEven || event.ctrlKey || event.shiftKey || !event.deltaY ||
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE || !window.term || window.term.modes.mouseTrackingMode === 'none') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      for (var sent = 0; sent < Math.min(Math.abs(event.deltaY), MAX_LINES_AT_ONCE); sent++) {
+        dispatchWheel(Math.sign(event.deltaY), WheelEvent.DOM_DELTA_LINE, event.clientX, event.clientY);
+      }
+    } else {
+      sendWheel(event.deltaY, event.clientX, event.clientY);
+    }
+  }, { capture: true, passive: false });
+  // The session list knows (sessions.js), from the settings of Claude Code.
+  window.claudeWeb.setEvenScroll = function (isNowEven) { isEven = isNowEven; };
+
   // A long press would also open the browser's context menu on top of the paste.
   container.addEventListener('contextmenu', function (event) {
     if (Date.now() - lastTouchAt < CONTEXT_MENU_GUARD_MS) {

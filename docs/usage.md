@@ -139,8 +139,9 @@ If text is selected in the terminal, that selection is shown instead.
   Code takes them as one message. With the box empty, Send is the Enter key. An unsent message
   is kept when the page is loaded again. Only this box opens the phone's keyboard; the Ctrl and Alt
   keys do too, for the letter that goes with them.
-- When Claude Code asks something (may it run a command, which of these do you want), its answers
-  are buttons above the text box, also those with ticks and a next question.
+- When Claude Code asks something (may it run a command, which of these do you want, is this the plan),
+  a card above the text box shows what it is about and the answers as buttons. With a plain yes and
+  no, the other answers are under More choices. The arrow in its corner folds it away.
 - Pinch the terminal to zoom in on it, and drag to move around; the bar and the text box stay as they
   are. The size of the text, and with it how much fits on a line, only changes with the slider.
 - The speech bubble beside it opens a row of quick replies (yes, continue, anything else, /compact), each sent with
@@ -150,8 +151,13 @@ If text is selected in the terminal, that selection is shown instead.
   The Keys button folds the row away, and the choice is kept.
 - The File button is beside the text box, and the text size slider in the menu settings; on wider
   screens both are in the tool bar.
-- Swipe up or down on the terminal to scroll. In tmux or `less` the application scrolls;
-  otherwise the terminal's own scrollback moves.
+- Swipe up or down on the terminal to scroll; a quick swipe glides on until you touch the screen. In
+  tmux or `less` the application scrolls; otherwise the terminal's own scrollback moves.
+- For Claude Code, add `"wheelScrollAccelerationEnabled": false` to `~/.claude/settings.json` or the
+  `.claude/settings.json` of the directory the sessions start in, and start Claude Code again. It then moves exactly one line per
+  step, and the page sends as many steps as the finger, or the mouse wheel, went lines: the text
+  stays under the finger. In another terminal, over SSH for example, each notch of the wheel then
+  moves one line, however fast it turns.
 - Long-press the terminal to paste the clipboard. Some browsers ask for permission first.
 - Swipe sideways for arrow keys can be turned on in the menu.
 - The tool bar is above the terminal; Tool bar below the terminal, in the menu settings, moves it down.

@@ -171,6 +171,35 @@ class AgentCommands(unittest.TestCase):
         lines = self.run_script("--list").stdout.splitlines()
         self.assertEqual(lines, ["\t1\t5\t7\t0\t/srv/my dir\t", "w\t0\t6\t8\t0\t/w\tcodex"])
 
+    def test_should_tell_which_claude_scrolls_by_exact_lines(self):
+        fake = self.dir / "bin" / "tmux"
+        try:
+            subprocess.run([str(fake)], capture_output=True, timeout=5)
+        except PermissionError:
+            self.skipTest("the temporary folder does not let programs run (noexec)")
+        folder = self.dir / "project"
+        (folder / ".claude").mkdir(parents=True)
+        fake.write_text(f"#!/bin/sh\nprintf 'claude-web\\t1\\t5\\t7\\t/dev/none1\\ta\\t{folder}\\n'\n")
+        ps = self.dir / "bin" / "ps"
+
+        def runs(age, saved_ago, project, local=None):
+            ps.write_text(f"#!/bin/sh\necho 'zsh 900'\necho 'claude {age}'\n")
+            ps.chmod(0o755)
+            for name, text in (("settings.json", project), ("settings.local.json", local)):
+                path = folder / ".claude" / name
+                path.unlink(missing_ok=True)
+                if text is not None:
+                    path.write_text(text)
+                    os.utime(path, (time.time() - saved_ago,) * 2)
+            return self.run_script("--list").stdout.split("\t")[4]
+
+        even = '{\n  "wheelScrollAccelerationEnabled": false,\n  "hooks": {}\n}'
+        self.assertEqual(runs(60, 600, even), "2")
+        self.assertEqual(runs(600, 60, even), "1", "started before it was saved")
+        self.assertEqual(runs(60, 600, "{}"), "1")
+        self.assertEqual(runs(60, 600, even, '{"wheelScrollAccelerationEnabled":true}'), "1", "the closest one counts")
+        self.assertEqual(runs(60, 600, None, '{"a":1,"wheelScrollAccelerationEnabled":false}'), "2")
+
     def test_should_move_and_remove_the_status_files_with_their_session(self):
         fake = self.dir / "bin" / "tmux"
         try:

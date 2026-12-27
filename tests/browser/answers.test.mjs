@@ -29,7 +29,7 @@ async function open(options) {
   return opened;
 }
 const sent = (page) => page.evaluate(() => window.sent.splice(0));
-const labels = (page) => page.locator('#cw-answers button > span:first-child').allTextContents();
+const labels = (page) => page.locator('#cw-answers button:not(.cw-answers-fold) > span:first-child').allTextContents();
 const GUARD_MS = 550;
 
 test('should show a permission question as buttons and answer it with its number', async () => {
@@ -38,10 +38,13 @@ test('should show a permission question as buttons and answer it with its number
   await draw(page, permission('rm -r /srv/build'));
   await page.waitForSelector('#cw-answers:not([hidden])');
   assert.equal(await page.locator('#cw-answers-question').textContent(), 'Do you want to proceed?');
-  assert.deepEqual(await labels(page), ['Yes', 'Yes, and always allow access to', 'No']);
-  assert.equal(await page.locator('.cw-answer-about').textContent(), '/srv/build from this project');
+  assert.equal(await page.locator('.cw-answers-title').textContent(), 'Bash command');
+  assert.equal(await page.locator('#cw-answers pre').textContent(), 'rm -r /srv/build');
+  assert.deepEqual(await labels(page), ['No', 'Yes', 'More choices']);
   await page.waitForTimeout(GUARD_MS);
-  await page.tap('#cw-answers button:has-text("No")');
+  await page.tap('#cw-answers .cw-answers-more');
+  assert.equal((await labels(page)).length, 4);
+  await page.tap('.cw-answers-main .cw-answer:not(.cw-answer-yes)');
   assert.deepEqual(await sent(page), ['3']);
   await draw(page, ['done', '❯ ']);
   await page.locator('#cw-answers').waitFor({ state: 'hidden' });
@@ -105,24 +108,86 @@ test('should press Enter on Submit only once the pointer is there', async () => 
   await context.close();
 });
 
-test('should keep the buttons while the question is drawn again, and give way when both do not fit', async () => {
+test('should keep the buttons while the question is drawn again, or its beginning goes off the screen', async () => {
   const { page, context } = await open({ phone: true });
+  const rows = await page.evaluate(() => window.term.rows);
   await draw(page, permission('ls'));
   await page.waitForSelector('#cw-answers:not([hidden])');
+  assert.equal(await page.evaluate(() => window.term.rows), rows, 'the terminal keeps its size');
   await page.evaluate((text) => new Promise((done) => {
     window.term.write('\x1b[2J\x1b[H', () => setTimeout(() => window.term.write(text, done), 200));
   }), permission('ls').join('\r\n'));
   await page.waitForTimeout(700);
   assert.equal(await page.locator('#cw-answers').isVisible(), true);
-  // Pushed off by its own buttons: they go, and do not come and go for ever.
-  await draw(page, ['nothing']);
-  await page.waitForTimeout(600);
-  await draw(page, permission('make'));
-  await page.waitForSelector('#cw-answers:not([hidden])');
-  await draw(page, ['half of it']);
-  await page.waitForTimeout(600);
-  await draw(page, permission('make'));
-  assert.equal(await page.locator('#cw-answers').isVisible(), false);
+  await draw(page, permission('ls').slice(6));
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#cw-answers pre').textContent(), 'ls', 'still says what it is about');
+  await page.tap('#cw-answers .cw-answer-yes');
+  assert.deepEqual(await sent(page), ['1']);
+  await context.close();
+});
+
+// Taken from a terminal 48 columns wide, where rows break.
+const NARROW = 48;
+const narrow = (page, lines) => page.evaluate((columns) => window.term.resize(columns, 60), NARROW).then(() => draw(page, lines));
+const LINE = '─'.repeat(NARROW);
+const trust = (pointer) => [LINE, ' Trust this folder?', '', ' │ /srv/projects/one/with/a/rather/long/name/fr', ' │ esh', '',
+  ' Files here can run code without asking.', ' Learn more', '', `${pointer === 0 ? ' ❯' : '  '} No, exit`, `${pointer === 1 ? ' ❯' : '  '} Yes, I trust this folder`, '',
+  ' enter to confirm · esc to cancel'];
+const plan = (pointer) => ['▔'.repeat(NARROW), '   Ready to code?', '', "   Here is Claude's plan:", '  ' + '╌'.repeat(44),
+  '   Context: add a comment to README.txt.', '', '   Plan: insert the line as line 1.', '  ' + '╌'.repeat(44), '  ' + '─'.repeat(44),
+  '   Would you like to proceed?', '', `   ${pointer === 1 ? '❯' : ' '} 1. Yes, and use auto mode`, '     2. Yes, manually approve edits',
+  `   ${pointer === 3 ? '❯' : ' '} 3. Tell Claude what to change`, '        shift+tab to approve with this', '        feedback', '',
+  '   ctrl+g to edit in Vim · …40424cf4.md · esc', '   to cancel'];
+
+test('should put answers broken over rows together again', async () => {
+  const { page, context } = await open({ phone: true });
+  await narrow(page, [LINE, ' Bash command', ' Remove the file if present and echo', ' confirmation', '╌'.repeat(NARROW), ' rm -f /srv/projects/x/nothing_here.txt && echo', ' removed',
+    '╌'.repeat(NARROW), ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow access to', '      /srv/projects/one/with/a/rather/long/name', '      from this project',
+    '   3. Yes, and switch to auto mode · auto mode', '      handles these prompts for you', '   4. No', '', ' tab to amend · esc to cancel']);
+  await page.tap('#cw-answers .cw-answers-more');
+  assert.deepEqual(await labels(page), ['No', 'Yes', 'Fewer choices', 'Yes, and always allow access to /srv/projects/one/with/a/rather/long/name from this project', 'Yes, and switch to auto mode']);
+  assert.equal(await page.locator('.cw-answer-about').textContent(), 'auto mode handles these prompts for you');
+  assert.equal(await page.locator('#cw-answers p.cw-answers-detail').textContent(), 'Remove the file if present and echo confirmation');
+  await context.close();
+});
+
+test('should show a plan with its answers, but not while one is written', async () => {
+  const { page, context } = await open({ phone: true });
+  await narrow(page, plan(1));
+  assert.deepEqual(await labels(page), ['Yes, and use auto mode', 'Yes, manually approve edits', 'Tell Claude what to change']);
+  assert.match(await page.locator('#cw-answers pre').textContent(), /^Context: add a comment to README\.txt\.\n+Plan: insert the line as line 1\.$/);
+  await page.waitForTimeout(GUARD_MS);
+  await page.tap('#cw-answers button:has-text("manually")');
+  assert.deepEqual(await sent(page), ['2']);
+  await draw(page, plan(3));
+  await page.locator('#cw-answers').waitFor({ state: 'hidden' });
+  await context.close();
+});
+
+test('should answer a question without numbers by moving to the answer first', async () => {
+  const { page, context } = await open({ phone: true });
+  await narrow(page, trust(0));
+  assert.equal(await page.locator('#cw-answers-question').textContent(), 'Trust this folder?');
+  assert.match(await page.locator('#cw-answers').textContent(), /\/srv\/projects\/one\/with\/a\/rather\/long\/name\/fresh/);
+  assert.deepEqual(await labels(page), ['No, exit', 'Yes, I trust this folder']);
+  await page.waitForTimeout(GUARD_MS);
+  await page.tap('#cw-answers .cw-answer-yes');
+  await page.waitForTimeout(300);
+  assert.deepEqual(await sent(page), ['\x1b[B'], 'no Enter while the pointer is on No');
+  await draw(page, trust(1));
+  assert.deepEqual(await sent(page), ['\r']);
+  await context.close();
+});
+
+test('should fold the question away and back', async () => {
+  const { page, context } = await open({ phone: true });
+  await draw(page, permission('ls'));
+  await page.tap('.cw-answers-fold');
+  assert.equal(await page.locator('#cw-answers .cw-answer').count(), 0);
+  assert.equal(await page.locator('.cw-answers-title').textContent(), 'Do you want to proceed?');
+  await page.tap('.cw-answers-fold');
+  assert.equal(await page.locator('#cw-answers .cw-answer').count(), 2);
   await context.close();
 });
 

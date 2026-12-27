@@ -239,7 +239,7 @@ class AclTest(unittest.TestCase):
         self.assertFalse(upload_server.others_can_read(path))
 
 
-UNKNOWN = {"state": None, "contextPercent": None, "doneSince": 0}
+UNKNOWN = {"state": None, "contextPercent": None, "doneSince": 0, "scrollsEvenly": False}
 
 
 class SessionListTest(unittest.TestCase):
@@ -284,6 +284,8 @@ class SessionListTest(unittest.TestCase):
         self.assertEqual([one["doneSince"] for one in sessions][-2:], [77, 0])
 
     def test_should_take_only_known_agents(self):
+        sessions, _ = self.run_with_output("a\t0\t1\t1\t2\t/x\tclaude\nb\t0\t1\t1\t1\t/x\tclaude\n")
+        self.assertEqual([one["scrollsEvenly"] for one in sessions], [True, False])
         sessions, _ = self.run_with_output("a\t0\t1\t1\t0\t/x\t$(reboot)\n")
         self.assertEqual(sessions[0]["agent"], None)
 

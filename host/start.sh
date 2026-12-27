@@ -105,6 +105,17 @@ default_agent() {
 	printf '%s' "${first:-claude}"
 }
 
+# Whether Claude Code in this directory has its wheel acceleration off (wheelScrollAccelerationEnabled
+# in its settings, the closest file first), so the page can scroll it by exact lines. Claude Code reads
+# that only as it starts: one that has run for $2 seconds must have started after the file was saved.
+scrolls_evenly() {
+	for file in "$1/.claude/settings.local.json" "$1/.claude/settings.json" "$HOME/.claude/settings.json"; do
+		value=$(sed -n 's/.*"wheelScrollAccelerationEnabled"[[:space:]]*:[[:space:]]*\([a-z]*\).*/\1/p' "$file" 2>/dev/null | head -n 1)
+		[ -z "$value" ] || break
+	done
+	[ "$value" = false ] && [ "$(stat -c %Y "$file")" -le $(($(date +%s) - $2)) ]
+}
+
 # tmux name of a session: the default one has no suffix.
 full_name() {
 	if [ -n "$1" ]; then
@@ -126,12 +137,16 @@ esac
 case "$1" in
 	--list)
 		# After the session's own activity: when its window last changed, and whether
-		# Claude Code runs in it (1 or 0). tmux itself may name the shell that started it.
+		# Claude Code runs in it (1 or 0; 2 if it also scrolls one line per wheel step, see
+		# scrolls_evenly). tmux itself may name the shell that started it.
 		# The agent comes last: a path could hold a tab, an agent id cannot. It is read with an
 		# "a" in front: read joins tabs as it does spaces, so an empty field would vanish.
 		tmux list-sessions -F '#{session_name}	#{session_attached}	#{session_activity}	#{window_activity}	#{pane_tty}	a#{@agent}	#{session_path}' 2>/dev/null |
 			while IFS='	' read -r name attached activity output tty agent path; do
-				ps -o comm= -t "${tty#/dev/}" 2>/dev/null | grep -qx claude && runs=1 || runs=0
+				# For how many seconds, the longest if there are several.
+				age=$(ps -o comm=,etimes= -t "${tty#/dev/}" 2>/dev/null | awk '$1 == "claude" && $2 + 0 >= age + 0 { age = $2 } END { print age }')
+				[ -n "$age" ] && runs=1 || runs=0
+				[ "$runs" = 0 ] || ! scrolls_evenly "$path" "$age" || runs=2
 				agent=${agent#a}
 				case "$name" in
 					"$SESSION") printf '\t%s\t%s\t%s\t%s\t%s\t%s\n' "$attached" "$activity" "$output" "$runs" "$path" "$agent" ;;
