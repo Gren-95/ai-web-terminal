@@ -230,7 +230,7 @@
       }
       pictures.delete(id);
       pictures.set(id, {
-        bitmap: bitmap, order: order, chars: sent.chars,
+        bitmap: bitmap, order: order, first: known ? known.first : order, chars: sent.chars,
         columns: Number(sent.keys.c) || 0, rows: Number(sent.keys.r) || 0
       });
       dropOldest();
@@ -433,31 +433,74 @@
       window.claudeWebSocket.sendInput(at + 'M' + at + 'm');
     }
 
-    function view(run) {
-      var picture = pictures.get(run.id);
-      var isSharp = Math.max(picture.bitmap.width, picture.bitmap.height) >= SHARP_PIXELS;
-      viewed = { id: run.id, columns: picture.columns, clickedAt: 0 };
-      window.claudeWeb.viewer.open(picture.bitmap, onViewerClosed);
-      if (!isSharp && term.modes.mouseTrackingMode !== 'none' && window.claudeWebSocket.isOpen()) {
-        viewed.clickedAt = Date.now();
-        click(run);
-      }
+    // The clicks go one after the other, as each one moves what is on the screen.
+    var clicks = Promise.resolve();
+
+    function wait(ms) {
+      return new Promise(function (done) { setTimeout(done, ms); });
     }
 
-    function onViewerClosed() {
-      var was = viewed;
-      viewed = null;
-      if (!was.clickedAt) {
+    function runOf(id) {
+      return findRuns(term).filter(function (run) { return run.id === id; })[0];
+    }
+
+    // Now viewed: ask for a sharper copy, if there may be one.
+    function sharpen(id) {
+      var picture = pictures.get(id);
+      var mine = viewed = { id: id, columns: picture.columns, clickedAt: 0 };
+      if (Math.max(picture.bitmap.width, picture.bitmap.height) >= SHARP_PIXELS) {
         return;
       }
-      setTimeout(function () {
-        var picture = pictures.get(was.id);
-        var run = findRuns(term).filter(function (one) { return one.id === was.id; })[0];
-        // Only if the click did make it larger, and it is still on the screen.
-        if (!viewed && run && picture && picture.columns > was.columns && window.claudeWebSocket.isOpen()) {
+      clicks = clicks.then(function () {
+        // One that has scrolled away stays as it is.
+        var run = viewed === mine && runOf(id);
+        if (run && term.modes.mouseTrackingMode !== 'none' && window.claudeWebSocket.isOpen()) {
+          mine.clickedAt = Date.now();
           click(run);
         }
-      }, Math.max(0, was.clickedAt + CLICKS_APART_MS - Date.now()));
+      });
+    }
+
+    // No longer viewed: small again in the terminal.
+    function restore(was) {
+      clicks = clicks.then(async function () {
+        if (!was.clickedAt) {
+          return;
+        }
+        await wait(Math.max(0, was.clickedAt + CLICKS_APART_MS - Date.now()));
+        var picture = pictures.get(was.id);
+        var run = runOf(was.id);
+        // Only if the click did make it larger, and it is still on the screen.
+        if (!(viewed && viewed.id === was.id) && run && picture && picture.columns > was.columns && window.claudeWebSocket.isOpen()) {
+          click(run);
+          await wait(CLICKS_APART_MS);
+        }
+      });
+    }
+
+    function view(id) {
+      // Every picture of the conversation the page got, in the order they came.
+      var ids = Array.from(pictures.keys()).sort(function (a, b) { return pictures.get(a).first - pictures.get(b).first; });
+      window.claudeWeb.viewer.open(pictures.get(id).bitmap, {
+        onClose: function () {
+          var was = viewed;
+          viewed = null;
+          restore(was);
+        },
+        gallery: {
+          index: ids.indexOf(id), count: ids.length,
+          load: async function (index) {
+            var picture = pictures.get(ids[index]);
+            if (!picture) {
+              throw new Error('no longer kept');
+            }
+            restore(viewed);
+            sharpen(ids[index]);
+            return { bitmap: picture.bitmap };
+          }
+        }
+      });
+      sharpen(id);
     }
 
     container.addEventListener('touchstart', function (event) {
@@ -473,7 +516,7 @@
       if (run && pictures.has(run.id)) {
         // No mouse press for the terminal as well, which would open the phone's keyboard.
         event.preventDefault();
-        view(run);
+        view(run.id);
       }
     }, { capture: true, passive: false });
 

@@ -81,7 +81,8 @@ working; open the page again, on any device, and you are back where you left off
 - Pictures show in the conversation, as in kitty or Ghostty, also through tmux.
 - Context window and usage limit meters in the tool bar, from Claude Code's status line.
 - A notification when Claude finishes or needs you, in the browser or as a Telegram message, and
-  the Sessions list shows which session is working, needs you or is idle.
+  the Sessions list shows which session is working, needs you or is idle. A red number on its button
+  counts the other sessions that need a look.
 
 **Everywhere**
 
@@ -89,7 +90,8 @@ working; open the page again, on any device, and you are back where you left off
   the address with Open, Copy and Share.
 - Selecting copies: drag (tmux takes it) or Shift+drag (the browser's own selection), and the
   text is on the clipboard when you let go.
-- A file browser to download files, or whole folders as zip, and to upload into folders you allow.
+- A file browser that shows pictures, video, sound and text, downloads files, or whole folders as
+  zip, and uploads into folders you allow. Paths in the terminal open with a click or tap.
 
 **The menu** is a panel beside the terminal (below it on a phone), and the terminal makes room
 for it: tmux gets the new size, and you can keep typing with it open.

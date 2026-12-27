@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { FILES_DIR, notice, openBrowser, openPage, openTab, waitForScreen } from './helpers.mjs';
 
@@ -32,7 +33,7 @@ test('should walk folders, hide links that lead outside, and download a file', a
   await enter(page, 'reports');
   assert.deepEqual(await rows(page), ['Up one folder', '2026', 'summary.csv']);
   await enter(page, '2026');
-  const [download] = await Promise.all([page.waitForEvent('download'), entry(page, 'backup.tar').click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#cw-files button[aria-label="Download backup.tar"]')]);
   assert.equal(download.suggestedFilename(), 'backup.tar');
   await enter(page, 'Up one folder');
   assert.match(await page.locator('.cw-files-path').textContent(), /reports$/);
@@ -100,4 +101,177 @@ test('should download the shown folder as a zip', async () => {
   const [download] = await Promise.all([page.waitForEvent('download'), zipButton.click()]);
   assert.equal(download.suggestedFilename(), 'reports.zip');
   await context.close();
+});
+
+// A picture of one colour as a file, made by the browser.
+const pictureBytes = (page, width, height, colour, type) => page.evaluate(async (want) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = want.width;
+  canvas.height = want.height;
+  const context = canvas.getContext('2d');
+  context.fillStyle = want.colour;
+  context.fillRect(0, 0, want.width, want.height);
+  return canvas.toDataURL(want.type).split(',')[1];
+}, { width, height, colour, type }).then((text) => Buffer.from(text, 'base64'));
+
+const shownPicture = (page) => page.evaluate(() => {
+  const canvas = document.querySelector('#cw-viewer canvas');
+  return { size: canvas.width + 'x' + canvas.height, position: document.querySelector('.cw-viewer-position').textContent,
+    colour: canvas.width ? Array.from(canvas.getContext('2d').getImageData(1, 1, 1, 1).data).slice(0, 3).join() : '' };
+});
+
+test('should show pictures at full size and swipe through those of the folder', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  const folder = `${FILES_DIR}/album`;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(folder + '/1.png', await pictureBytes(page, 3000, 200, '#ff0000', 'image/png'));
+  writeFileSync(folder + '/2.txt', 'between');
+  writeFileSync(folder + '/3.png', await pictureBytes(page, 300, 200, '#0000ff', 'image/png'));
+  await openFiles(page);
+  await enter(page, FILES_DIR);
+  await enter(page, 'album');
+  await entry(page, '1.png').click();
+  await page.waitForSelector('#cw-viewer[open]');
+  assert.deepEqual(await shownPicture(page), { size: '3000x200', position: '1 / 2', colour: '255,0,0' });
+  const session = await context.newCDPSession(page);
+  const swipe = async (from, to) => {
+    const touch = (type, x) => session.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 420 }] });
+    await touch('touchStart', from);
+    await touch('touchMove', (from + to) / 2);
+    await touch('touchMove', to);
+    await touch('touchEnd');
+  };
+  await swipe(300, 270);
+  assert.equal((await shownPicture(page)).position, '1 / 2', 'too short');
+  await swipe(300, 100);
+  await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 300);
+  assert.deepEqual(await shownPicture(page), { size: '300x200', position: '2 / 2', colour: '0,0,255' });
+  await swipe(300, 100);
+  assert.equal((await shownPicture(page)).position, '2 / 2', 'the last one');
+  await swipe(100, 300);
+  await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 3000);
+  await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async (what) => { window.shared = what.files[0].name; }; });
+  await page.waitForTimeout(500); // the browser drops a tap within moments of a swipe
+  await page.tap('#cw-viewer button[aria-label="Share or save"]');
+  await page.waitForFunction(() => window.shared);
+  assert.equal(await page.evaluate(() => window.shared), '1.png', 'the file itself');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should play sound, show text, and offer a download for the rest', async () => {
+  const { page, context, errors } = await openPage(browser);
+  const folder = `${FILES_DIR}/mixed`;
+  mkdirSync(folder, { recursive: true });
+  const samples = 8000;
+  const wav = Buffer.alloc(44 + samples);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(samples, 40);
+  writeFileSync(folder + '/tone.wav', wav);
+  writeFileSync(folder + '/page.html', '<script>window.bad = 1</script>');
+  writeFileSync(folder + '/blob.bin', Buffer.from([0, 1, 2]));
+  writeFileSync(folder + '/broken.png', 'not a picture');
+  writeFileSync(folder + '/paper.pdf', '%PDF-1.4');
+  await openFiles(page);
+  await enter(page, FILES_DIR);
+  await enter(page, 'mixed');
+  const look = async (name) => {
+    await entry(page, name).click();
+    await page.waitForFunction((title) => document.querySelector('#cw-file[open] h2')?.textContent === title, name);
+  };
+  const shut = () => page.click('#cw-file .cw-modal-close');
+  await look('tone.wav');
+  await page.waitForFunction(() => document.querySelector('#cw-file audio').duration === 1);
+  await shut();
+  // The browser tells the page a moment after the dialog has gone.
+  await page.locator('#cw-file audio').waitFor({ state: 'detached' });
+  await look('page.html');
+  assert.equal(await page.locator('#cw-file pre').textContent(), '<script>window.bad = 1</script>');
+  assert.equal(await page.evaluate(() => window.bad), undefined);
+  await shut();
+  await look('paper.pdf');
+  assert.match(await page.locator('#cw-file .cw-link-open').getAttribute('href'), /_paste\/view\?path=.*paper\.pdf$/);
+  await shut();
+  await look('broken.png');
+  await shut();
+  await look('blob.bin');
+  assert.equal(await page.locator('#cw-file .cw-link-open').isVisible(), false);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#cw-file button:has-text("Download")')]);
+  assert.equal(download.suggestedFilename(), 'blob.bin');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+const attach = async (page, files, selector = 'button.cw-attach') => {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click(selector)]);
+  await chooser.setFiles(files);
+};
+const textFile = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('x') });
+
+test('should keep attached files at the message box on a phone and send them with the message', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await page.evaluate(() => {
+    window.sent = [];
+    window.term.onData((data) => { if (!/^\x1b\[\d+;\d+R$/.test(data)) { window.sent.push(data); } });
+    document.activeElement.blur();
+  });
+  await attach(page, [textFile('one.txt'), textFile('two.txt'), textFile('three.txt')]);
+  await page.waitForFunction(() => document.querySelectorAll('#cw-attachments .is-done').length === 3);
+  assert.deepEqual(await page.evaluate(() => window.sent), [], 'nothing typed yet');
+  assert.notEqual(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea', 'no keyboard');
+  await page.tap('#cw-attachments button[aria-label="Remove two.txt"]');
+  await page.fill('#cw-compose-text', 'look');
+  await page.tap('#cw-compose button[aria-label="Send"]');
+  await page.waitForFunction(() => window.sent.includes('\r'));
+  const sent = await page.evaluate(() => window.sent);
+  assert.match(sent[0], /-one\.txt/);
+  assert.match(sent[1], /-three\.txt/);
+  assert.deepEqual(sent.slice(2), ['look', '\r']);
+  assert.equal(await page.locator('#cw-attachments .cw-upload').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should show the progress of an upload, hold back the message, and cancel it', async () => {
+  const { page, context } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/upload', () => {}); // never answers
+  await attach(page, [textFile('slow.txt')]);
+  const chip = page.locator('#cw-attachments .cw-upload');
+  assert.match(await chip.locator('[role=progressbar]').textContent(), /^\d+%$/);
+  await page.fill('#cw-compose-text', 'wait');
+  await page.tap('#cw-compose button[aria-label="Send"]');
+  await page.waitForFunction(() => /Still uploading/.test(document.querySelector('[role=status]')?.textContent || ''));
+  assert.equal(await page.inputValue('#cw-compose-text'), 'wait');
+  const [failed] = await Promise.all([page.waitForEvent('requestfailed'), page.tap('#cw-attachments button[aria-label="Remove slow.txt"]')]);
+  assert.match(failed.url(), /upload$/);
+  assert.equal(await chip.count(), 0);
+  await context.close();
+});
+
+test('should type the paths of several files in order on a computer', async () => {
+  const { page, context } = await openPage(browser);
+  await page.evaluate(() => { window.sent = ''; window.term.onData((data) => { window.sent += data; }); });
+  await attach(page, ['a', 'b', 'c', 'd', 'e'].map((name) => textFile(name + '.txt')), '#cw-bar button[aria-label^="Upload a file"]');
+  await page.waitForFunction(() => /-e\.txt/.test(window.sent));
+  assert.deepEqual((await page.evaluate(() => window.sent)).match(/-[a-e]\.txt/g), ['-a.txt', '-b.txt', '-c.txt', '-d.txt', '-e.txt']);
+  await page.waitForFunction(() => !document.querySelector('.cw-upload'));
+  await context.close();
+});
+
+test('should shrink a big photo on a phone, and leave small ones and a computer\'s alone', async () => {
+  for (const [phone, width, expected] of [[true, 4000, 2576], [true, 800, 800], [false, 4000, 4000]]) {
+    const { page, context } = await openPage(browser, { phone });
+    const buffer = await pictureBytes(page, width, width / 2, '#00aa00', 'image/jpeg');
+    const [response] = await Promise.all([page.waitForResponse('**/_paste/upload'),
+      attach(page, [{ name: 'photo.jpg', mimeType: 'image/jpeg', buffer }])]);
+    const { path } = await response.json();
+    assert.match(path, /photo\.jpg$/);
+    const got = await page.evaluate(async (of) => {
+      const bitmap = await createImageBitmap(await (await fetch('/_paste/view?path=' + encodeURIComponent(of))).blob());
+      return [bitmap.width, bitmap.height];
+    }, path);
+    assert.deepEqual(got, [expected, expected / 2], JSON.stringify({ phone, width }));
+    await context.close();
+  }
 });

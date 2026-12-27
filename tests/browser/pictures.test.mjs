@@ -310,3 +310,26 @@ test('should share the picture, or download it where nothing can be shared', asy
   assert.deepEqual(await page.evaluate(() => window.shared), ['image/png', 80]);
   await context.close();
 });
+
+test('should swipe to the other pictures of the conversation, and click each one shown for its sharper copy', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await print(page, 'pictures', send(65, SIZE) + placeholders(65, SIZE) + '\n\n' + send(66, { ...SIZE, width: 90 }) + placeholders(66, SIZE));
+  await waitForColour(page, RED, 1);
+  await page.waitForTimeout(500);
+  await typeLine(page, "printf '\\033[?1000h\\033[?1006h'; cat -v", { returns: false });
+  await page.waitForFunction(() => window.term.modes.mouseTrackingMode !== 'none');
+  const spot = await pictureSpot(page);
+  await page.touchscreen.tap(spot.x, spot.y);
+  await page.waitForSelector('#cw-viewer[open]');
+  assert.equal(await page.locator('.cw-viewer-position').textContent(), '1 / 2');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 90);
+  assert.equal(await page.locator('.cw-viewer-position').textContent(), '2 / 2');
+  await receive(page, send(66, { columns: 8, rows: 4, width: 1200, height: 40 }));
+  await page.waitForFunction(() => document.querySelector('#cw-viewer canvas').width === 1200);
+  await receive(page, send(65, { columns: 4, rows: 2, width: 1100, height: 40 }));
+  await page.waitForTimeout(300);
+  assert.equal((await viewerSize(page)).pixels, 1200, 'the other one does not take its place');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

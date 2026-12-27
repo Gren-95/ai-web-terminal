@@ -104,3 +104,49 @@ test('should show the dialogs at the top on a phone, and in the middle on a desk
     await context.close();
   }
 });
+
+test('should count the other sessions that need a look on the Sessions button', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  const badge = page.locator('#cw-bar .cw-badge');
+  assert.equal(await badge.isVisible(), false);
+  const base = { attached: 0, activity: 1700000000, path: '/srv', agent: 'claude', contextPercent: null, doneSince: 0 };
+  let sessions = [
+    { ...base, name: '', state: 'idle', doneSince: 1700000500 }, // this one, looked at now
+    { ...base, name: 'asks', state: 'waiting' },
+    { ...base, name: 'ready', state: 'idle', doneSince: 1700000100 },
+    { ...base, name: 'answered', state: 'idle', doneSince: 1699999999 }, // somebody typed there since
+    { ...base, name: 'busy', state: 'working' }];
+  await page.route('**/_paste/sessions.json', (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ success: true, sessions }) }));
+  const look = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await look();
+  await badge.waitFor();
+  assert.equal(await badge.textContent(), '2');
+  const box = await badge.boundingBox();
+  assert.ok(box.x >= 0 && box.y >= 0, JSON.stringify(box));
+  await openSessions(page);
+  await page.waitForSelector('#cw-sessions .cw-session-state[data-state=done]');
+  assert.deepEqual(await page.locator('#cw-sessions .cw-session-state').allTextContents(), ['Idle', 'Needs you', 'Done', 'Idle', 'Working']);
+  await page.keyboard.press('Escape');
+  // Opened there: its answer counts as seen, also once back here.
+  await page.goto(BASE_URL + '/?arg=ready');
+  await pageReady(page);
+  await page.waitForFunction(() => document.querySelector('.cw-badge')?.textContent === '1');
+  await page.goto(BASE_URL + '/?arg=');
+  await pageReady(page);
+  await waitForScreen(page, /session-arg=none/);
+  await page.waitForFunction(() => document.querySelector('.cw-badge')?.textContent === '1');
+  sessions = sessions.map((one) => ({ ...one, state: 'idle', doneSince: 0 }));
+  await look();
+  await badge.waitFor({ state: 'hidden' });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should open the default session from a link that asks for it, not the one of the device', async () => {
+  const { page, context } = await openPage(browser, { path: '/?arg=blog' });
+  await page.goto(BASE_URL + '/?arg=');
+  await pageReady(page);
+  await waitForScreen(page, /session-arg=none/);
+  await context.close();
+});

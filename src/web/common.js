@@ -15,7 +15,7 @@
         'border-radius:8px;font:14px system-ui,sans-serif;color:#fff;max-width:80vw';
     }
     // An open dialog covers the rest of the page, so the notice goes inside it.
-    (document.querySelector('dialog[open]') || document.body).appendChild(notice);
+    (document.querySelector('dialog:modal') || document.querySelector('dialog[open]') || document.body).appendChild(notice);
     notice.textContent = text;
     notice.style.background = isError ? '#b3261e' : '#2f6f4f';
     notice.style.display = 'block';

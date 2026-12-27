@@ -6,9 +6,17 @@ let browser;
 before(async () => { browser = await openBrowser(); });
 after(async () => { await browser.close(); });
 
-const write = (page, text) => page.evaluate((what) => new Promise((done) => {
-  window.term.write('\x1b[2J\x1b[H' + what, () => setTimeout(done, 100));
-}), text);
+async function write(page, text) {
+  // The shell's first prompt would otherwise land on top of it.
+  await page.waitForFunction(() => {
+    const buffer = window.term.buffer.active;
+    return window.linksReady || /server:~#/.test(buffer.getLine(buffer.baseY + buffer.cursorY)?.translateToString() || '');
+  });
+  await page.evaluate((what) => new Promise((done) => {
+    window.linksReady = true;
+    window.term.write('\x1b[2J\x1b[H' + what, () => setTimeout(done, 100));
+  }), text);
+}
 const marked = (uri, text) => `\x1b]8;;${uri}\x1b\\${text}\x1b]8;;\x1b\\`;
 // The middle of a cell, counted from 0 on the screen.
 const spot = (page, column, row) => page.evaluate(([x, y]) => {
@@ -20,7 +28,7 @@ async function tap(page, column, row) {
   const at = await spot(page, column, row);
   await page.touchscreen.tap(at.x, at.y);
 }
-const shown = (page) => page.locator('.cw-link-address').textContent();
+const shown = (page) => page.locator('#cw-link .cw-link-address').textContent();
 const actions = (page) => page.locator('#cw-link .cw-dialog-actions > :not([hidden])').allTextContents().then((all) => all.map((one) => one.trim()));
 
 test('should show the address of a tapped link on a phone, with what to do with it', async () => {
@@ -36,7 +44,7 @@ test('should show the address of a tapped link on a phone, with what to do with 
   await page.waitForSelector('#cw-link[open]');
   assert.equal(await shown(page), 'https://example.org/docs?a=1');
   assert.deepEqual(await actions(page), ['Open', 'Copy', 'Share']);
-  const open = page.locator('.cw-link-open');
+  const open = page.locator('#cw-link .cw-link-open');
   assert.equal(await open.getAttribute('href'), 'https://example.org/docs?a=1');
   assert.equal(await open.getAttribute('rel'), 'noopener noreferrer');
   assert.notEqual(await page.evaluate(() => document.activeElement.className), 'xterm-helper-textarea', 'no keyboard');
@@ -80,24 +88,52 @@ test('should leave out marks around an address', async () => {
   await context.close();
 });
 
-test('should offer a download for a file, and never open an address of another kind', async () => {
+test('should open a file of the server, and never an address of another kind', async () => {
   const { page, context } = await openPage(browser, { phone: true });
   await write(page, marked(`file://server${FILES_DIR}/notes.txt`, 'notes') + '\r\n\r\n\r\n' + marked('javascript:alert(1)', 'sly') +
     '\r\n\r\n\r\n' + marked('file:///etc/passwd', 'secret'));
   await tap(page, 2, 0);
-  await page.waitForSelector('#cw-link[open]');
-  assert.equal(await shown(page), FILES_DIR + '/notes.txt');
-  assert.deepEqual(await actions(page), ['Download', 'Copy']);
-  const [download] = await Promise.all([page.waitForEvent('download'), page.tap('#cw-link button:has-text("Download")')]);
-  assert.equal(download.suggestedFilename(), 'notes.txt');
+  await page.waitForSelector('#cw-file[open] pre');
+  assert.equal(await page.locator('#cw-file pre').textContent(), 'hi\n');
+  await page.click('#cw-file .cw-modal-close');
   await tap(page, 1, 3);
   await page.waitForSelector('#cw-link[open]');
   assert.deepEqual(await actions(page), ['Copy']);
-  assert.equal(await page.locator('.cw-link-open').getAttribute('href'), null);
+  assert.equal(await page.locator('#cw-link .cw-link-open').getAttribute('href'), null);
   await page.click('#cw-link .cw-modal-close');
   await tap(page, 2, 6);
-  await page.tap('#cw-link button:has-text("Download")');
-  await page.waitForFunction(() => /No such file/.test(document.body.textContent));
+  await page.waitForFunction(() => /Not there/.test(document.querySelector('[role=status]')?.textContent || ''));
+  await context.close();
+});
+
+test('should open paths that are only text: whole ones, folders, and media from the session folder', async () => {
+  const { page, context, errors } = await openPage(browser, { phone: true });
+  await page.route('**/_paste/sessions.json', (route) => route.fulfill({ contentType: 'application/json',
+    body: JSON.stringify({ success: true, sessions: [{ name: '', attached: 1, activity: 1700000000, path: FILES_DIR }] }) }));
+  await page.reload();
+  await page.waitForFunction(() => window.claudeWeb?.isTerminalReady);
+  await page.waitForTimeout(500);
+  const cols = await page.evaluate(() => window.term.cols);
+  const line = (y, text) => `\x1b[${y + 1};1H` + text.match(new RegExp(`.{1,${cols}}`, 'g')).join('\r\n');
+  await write(page, line(0, `${FILES_DIR}/reports/summary.csv:12, then`) + line(5, `${FILES_DIR}/reports/`) +
+    line(10, 'see reports/none.png') + line(14, 'plain notes.txt and /etc/passwd and a.png.bak'));
+  await tap(page, 5, 0);
+  await page.waitForSelector('#cw-file[open] pre');
+  assert.equal(await page.locator('#cw-file h2').textContent(), 'summary.csv');
+  assert.equal(await page.locator('#cw-file pre').textContent(), 'a,b\n');
+  await page.click('#cw-file .cw-modal-close');
+  await tap(page, 10, 10);
+  await page.waitForFunction((path) => document.querySelector('[role=status]')?.textContent.endsWith(path), FILES_DIR + '/reports/none.png');
+  let asked = 0;
+  page.on('request', (one) => { asked += one.url().includes('/_paste/view') ? 1 : 0; });
+  for (const column of [8, 25, 41]) {
+    await tap(page, column, 14);
+  }
+  await page.waitForTimeout(300);
+  assert.equal(asked, 0, 'none of these');
+  await tap(page, 5, 5);
+  await page.waitForFunction((path) => document.querySelector('.cw-files-path')?.textContent.startsWith(path), FILES_DIR + '/reports');
+  assert.deepEqual(errors, []);
   await context.close();
 });
 
@@ -124,5 +160,24 @@ test('should open a link with a click on a computer, and show where it leads bef
   await page.waitForSelector('#cw-link[open]');
   assert.equal(await page.evaluate(() => window.opened.length), 2, 'not opened');
   assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('should make a link only of a path that is there, on a computer', async () => {
+  const { page, context } = await openPage(browser);
+  await page.setViewportSize({ width: 1600, height: 600 });
+  await page.waitForTimeout(300);
+  await write(page, `${FILES_DIR}/none.png\x1b[4;1H${FILES_DIR}/notes.txt`);
+  const point = async (row) => {
+    const at = await spot(page, 5, row);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(500);
+    return page.locator('#cw-link-tip').isVisible();
+  };
+  assert.equal(await point(0), false);
+  assert.equal(await point(3), true);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForSelector('#cw-file[open] pre');
   await context.close();
 });

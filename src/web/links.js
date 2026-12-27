@@ -7,6 +7,10 @@
   'use strict';
 
   var ADDRESS = /\b(?:https?:\/\/|mailto:)[^\s"'<>`{}|\\^\u2500-\u259f]+/g;
+  // Paths: whole ones inside the folders the file browser shows, and those of media also from the
+  // folder the session started in, which is how Claude Code often writes them.
+  var WHOLE_PATH = /(?<![\w/.:~@-])\/[^\s"'<>`{}|\\^()[\],;:*?\u2500-\u259f\u2026]+/g;
+  var MEDIA_PATH = /(?<![\w/.:~@+-])(?:[\w.@+-]+\/)*[\w.@+-]+\.(?:png|jpe?g|gif|webp|avif|bmp|mp4|m4v|webm|mov|mp3|wav|ogg|opus|m4a|flac|pdf)\b(?![/\w]|\.\w)/gi;
   var OPENABLE = /^(?:https?:\/\/|mailto:)/i;
   var MAX_JOINED_ROWS = 20;
   var TAP_MS = 500;
@@ -14,6 +18,8 @@
   // Letters are smaller than a fingertip: how many columns and rows beside a link still count.
   var NEAR = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [0, 1]];
   var container = document.getElementById('terminal-container');
+  var roots = [];
+  var sessionFolder = '';
 
   // The characters of a row with the column of each. Rows are counted from the top of the buffer.
   function cellsOf(term, row) {
@@ -48,7 +54,39 @@
     return address;
   }
 
-  // The addresses written as plain text in a row, with the rows they come from or go on in.
+  function isInRoots(path) {
+    return roots.some(function (root) { return path === root || path.indexOf(root === '/' ? root : root + '/') === 0; });
+  }
+
+  // As a link to the file, so everything after this has one kind of thing to deal with.
+  function fileUri(path) {
+    return new URL('file://' + path.split('/').map(encodeURIComponent).join('/')).href;
+  }
+
+  // What reads as an address or a path in the text: { index, length, uri }.
+  function findWritten(text) {
+    var found = Array.from(text.matchAll(ADDRESS)).map(function (match) {
+      var uri = trimmed(match[0]);
+      return { index: match.index, length: uri.length, uri: uri };
+    }).filter(function (link) { return link.uri.replace(/^\w+:\/*/, ''); });
+    found.forEach(function (link) {
+      text = text.slice(0, link.index) + ' '.repeat(link.length) + text.slice(link.index + link.length);
+    });
+    Array.from(text.matchAll(WHOLE_PATH)).forEach(function (match) {
+      var path = trimmed(match[0]);
+      if (isInRoots(path)) {
+        found.push({ index: match.index, length: path.length, uri: fileUri(path) });
+      }
+    });
+    if (sessionFolder && isInRoots(sessionFolder)) {
+      Array.from(text.matchAll(MEDIA_PATH)).forEach(function (match) {
+        found.push({ index: match.index, length: match[0].length, uri: fileUri(sessionFolder + '/' + match[0]) });
+      });
+    }
+    return found;
+  }
+
+  // The addresses and paths written as plain text in a row, with the rows they come from or go on in.
   function writtenLinks(term, row) {
     var first = row;
     var last = row;
@@ -69,14 +107,12 @@
       // Text marked as a link has its own address, whatever it says.
       text += cell.id ? ' '.repeat(cell.text.length) : cell.text;
     });
-    return Array.from(text.matchAll(ADDRESS)).map(function (match) {
-      var uri = trimmed(match[0]);
-      var end = match.index + uri.length;
-      return { uri: uri, cells: cells.filter(function (cell, index) {
-        return starts[index] >= match.index && starts[index] < end;
+    return findWritten(text).map(function (link) {
+      return { uri: link.uri, cells: cells.filter(function (cell, index) {
+        return starts[index] >= link.index && starts[index] < link.index + link.length;
       }) };
     }).filter(function (link) {
-      return link.uri.replace(/^\w+:\/*/, '') && link.cells.some(function (cell) { return cell.row === row; });
+      return link.cells.some(function (cell) { return cell.row === row; });
     });
   }
 
@@ -140,7 +176,6 @@
   open.className = 'cw-link-open';
   open.target = '_blank';
   open.rel = 'noopener noreferrer';
-  var download = addButton('download', 'Download', function () { window.claudeWeb.download(shown); });
   addButton('copy', 'Copy', async function () {
     try {
       await navigator.clipboard.writeText(shown);
@@ -155,10 +190,15 @@
   dialog.appendChild(address);
   dialog.appendChild(actions);
 
-  function showDialog(uri) {
+  // A file of the server opens right away (openfile.js); for anything else the dialog asks first.
+  function follow(uri) {
     var path = pathOf(uri);
+    if (path) {
+      window.claudeWeb.openFile(path);
+      return;
+    }
     var canOpen = OPENABLE.test(uri);
-    shown = path || uri;
+    shown = uri;
     address.textContent = shown;
     open.hidden = !canOpen;
     if (canOpen) {
@@ -166,7 +206,6 @@
     } else {
       open.removeAttribute('href');
     }
-    download.hidden = !path;
     share.hidden = !canOpen || !navigator.share;
     dialog.showModal();
   }
@@ -183,7 +222,7 @@
     if (OPENABLE.test(uri)) {
       window.open(uri, '_blank', 'noopener,noreferrer');
     } else {
-      showDialog(uri);
+      follow(uri);
     }
   }
 
@@ -200,10 +239,34 @@
     tip.hidden = true;
   }
 
+  // Much reads like a path without being one, so only what is there becomes a link.
+  var KEEP_MS = 10000;
+  var kinds = new Map(); // path -> { at, isThere: a promise }
+
+  function isThere(link) {
+    var path = pathOf(link.uri);
+    if (!path) {
+      return true;
+    }
+    var known = kinds.get(path);
+    if (!known || Date.now() - known.at > KEEP_MS) {
+      if (kinds.size > 500) {
+        kinds.clear();
+      }
+      known = { at: Date.now(), isThere: fetch('/_paste/kind.json?path=' + encodeURIComponent(path), { credentials: 'same-origin' })
+        .then(function (response) { return response.json(); })
+        .then(function (result) { return Boolean(result.kind); }, function () { return false; }) };
+      kinds.set(path, known);
+    }
+    return known.isThere;
+  }
+
   function provideLinks(term) {
     return {
-      provideLinks: function (y, callback) {
-        callback(writtenLinks(term, y - 1).map(function (link) {
+      provideLinks: async function (y, callback) {
+        var links = writtenLinks(term, y - 1);
+        var there = await Promise.all(links.map(isThere));
+        callback(links.filter(function (link, index) { return there[index]; }).map(function (link) {
           var first = link.cells[0];
           var last = link.cells[link.cells.length - 1];
           return {
@@ -234,6 +297,21 @@
     return '';
   }
 
+  window.claudeWeb.config.then(async function (config) {
+    roots = config.fileRoots || [];
+    if (!config.hasSessions) {
+      return;
+    }
+    try {
+      var name = new URLSearchParams(window.location.search).get('arg') || '';
+      var response = await fetch('/_paste/sessions.json', { credentials: 'same-origin' });
+      var session = ((await response.json()).sessions || []).filter(function (one) { return one.name === name; })[0];
+      sessionFolder = session ? session.path.replace(/\/$/, '') : '';
+    } catch (error) {
+      // Whole paths still work.
+    }
+  });
+
   window.claudeWeb.whenTerminalReady(function (term) {
     var touched = null;
     term.options.linkHandler = { activate: onClick, hover: showTip, leave: hideTip, allowNonHttpProtocols: true };
@@ -257,7 +335,7 @@
       if (uri) {
         // No mouse press for the terminal as well, which would open the phone's keyboard.
         event.preventDefault();
-        showDialog(uri);
+        follow(uri);
       }
     }, { capture: true, passive: false });
   });
